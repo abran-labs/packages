@@ -4,51 +4,62 @@ namespace abran.ui.gallery
 priv const WASM: str = "target/gallery.wasm"
 priv const THEME: abran.ui.Theme = .Blood
 
+priv fn socials() -> Vec<abran.ui.Social> {
+    [
+        abran.ui.Social { icon: .Github, label: "GitHub", href: "https://github.com/abran-labs" },
+        abran.ui.Social { icon: .X, label: "X", href: "https://x.com/AbranLabs" },
+        abran.ui.Social { icon: .Youtube, label: "YouTube", href: "https://www.youtube.com/channel/UC0hfIt7GFnGCer6tYnYsCag" },
+        abran.ui.Social { icon: .Roblox, label: "Roblox", href: "https://www.roblox.com/users/2373175020" },
+        abran.ui.Social { icon: .Discord, label: "Discord", href: "https://discord.com/users/563879454493900821" },
+    ]
+}
+
 priv fn footer_content() -> abran.ui.Footer {
     abran.ui.Footer {
         copyright: "© 2026 AbranLabs",
         note: "MIT licensed",
         note_href: "https://opensource.org/license/mit",
         links: [abran.ui.Link.new("Blood", "https://blood-lang.org")],
-        socials: [
-            abran.ui.Social { icon: .Github, label: "GitHub", href: "https://github.com/abran-labs" },
-            abran.ui.Social { icon: .X, label: "X", href: "https://x.com/AbranLabs" },
-            abran.ui.Social { icon: .Youtube, label: "YouTube", href: "https://www.youtube.com/channel/UC0hfIt7GFnGCer6tYnYsCag" },
-            abran.ui.Social { icon: .Roblox, label: "Roblox", href: "https://www.roblox.com/users/2373175020" },
-            abran.ui.Social { icon: .Discord, label: "Discord", href: "https://discord.com/users/563879454493900821" },
-        ],
+        socials: socials(),
     }
 }
 
+priv fn links(root: str) -> Vec<abran.ui.Link> { [abran.ui.Link.new(page.title, "$root${page.path}") for page in pages()] }
+
+priv fn member() -> abran.ui.User { abran.ui.User { name: "Suna", username: "SunaRBX", avatar: "/avatar.svg" } }
+
+/// `logout` is the same page as a guest.
+priv fn account_rows(logout: str) -> Vec<abran.ui.MenuRow> {
+    [
+        abran.ui.MenuRow {
+            label: "Claude Code connected", kind: .Link, href: "#agent", online: true,
+            icon: ["M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5", "M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5", "M3 21l2.5 -2.5", "M18.5 5.5l2.5 -2.5", "M10 11l-2 2", "M13 14l-2 2"],
+        },
+        abran.ui.MenuRow {
+            id: "streamer", label: "Streamer mode", kind: .Switch,
+            icon: ["M10.585 10.587a2 2 0 0 0 2.829 2.828", "M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87", "M3 3l18 18"],
+        },
+        abran.ui.MenuRow {
+            label: "Admin", kind: .Link, href: "#admin",
+            icon: ["M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3", "M11 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M12 12l0 2.5"],
+        },
+        abran.ui.MenuRow {
+            label: "Log out", kind: .Link, href: logout.clone(),
+            icon: ["M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2", "M9 12h12l-3 -3", "M18 15l3 -3"],
+        },
+    ]
+}
+
 priv fn header_content(root: str, path: str, wasm: str) -> abran.ui.Header {
-    let links = [abran.ui.Link.new(page.title, "$root${page.path}") for page in pages()]
     if root.is_empty() {
-        return abran.ui.Header { links, path: path.clone(), login: abran.ui.Link.new("Log in", "/user$path"), wasm: wasm.clone() }
+        return abran.ui.Header { links: links(root), path: path.clone(), login: abran.ui.Link.new("Log in", "/user$path"), wasm: wasm.clone() }
     }
-    abran.ui.Header {
-        links,
-        path: "$root$path",
-        user: .Some(abran.ui.User { name: "Suna", username: "SunaRBX", avatar: "/avatar.svg" }),
-        rows: [
-            abran.ui.Row {
-                label: "Claude Code connected", href: "#agent", online: true,
-                icon: abran.ui.outline(["M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5", "M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5", "M3 21l2.5 -2.5", "M18.5 5.5l2.5 -2.5", "M10 11l-2 2", "M13 14l-2 2"]),
-            },
-            abran.ui.Row {
-                label: "Admin", href: "#admin",
-                icon: abran.ui.outline(["M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3", "M11 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M12 12l0 2.5"]),
-            },
-            abran.ui.Row {
-                label: "Log out", href: path.clone(),
-                icon: abran.ui.outline(["M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2", "M9 12h12l-3 -3", "M18 15l3 -3"]),
-            },
-        ],
-        wasm: wasm.clone(),
-    }
+    abran.ui.Header { links: links(root), path: "$root$path", user: .Some(member()), rows: account_rows(path), wasm: wasm.clone() }
 }
 
 priv fn page_body(page: u64, address: str, wasm: str, mut v: web.View<()>) {
     match page {
+        1 => shell(address, wasm, mut v),
         2 => controls(wasm, mut v),
         3 => surfaces(address, wasm, mut v),
         _ => v.mount(app().with(Props { theme: THEME }), class: "g-themes", src: wasm),

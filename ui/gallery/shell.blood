@@ -1,0 +1,58 @@
+/// The Shell page.
+namespace abran.ui.gallery
+
+priv fn example(mut v: web.View<()>, title: str, note: str, theme: str, body: (mut web.View<()>) -> ()) {
+    v.section(class: "g-section") { v =>
+        if !theme.is_empty() { v.attr("data-ui-theme", theme) }
+        v.h2 { v => v.text(title) }
+        if !note.is_empty() { v.p { v => v.text(note) } }
+        abran.ui.panel(mut v) { v =>
+            v.class("g-stage")
+            body(mut v)
+        }
+    }
+}
+
+priv fn shell(path: str, wasm: str, mut v: web.View<()>) {
+    let signed_in = path.starts_with("/user/")
+    let root = if signed_in { "/user" } else { "" }
+    example(mut v, "Profile menu", "The menu in the top right corner of this page. On a phone it is a drawer with the site's links in it.", "") { v =>
+        abran.ui.button_link(mut v, if signed_in { "/shell/" } else { "/user/shell/" }, variant: .Accent) { v =>
+            v.text(if signed_in { "Log out" } else { "Log in" })
+        }
+    }
+    example(mut v, "Inside another theme", "Menus and drawers take the theme of the button that opened them.", "blood") { v =>
+        let corner = abran.ui.Header { links: links(root), path: path.clone(), user: .Some(member()), rows: account_rows("/shell/"), wasm: wasm.clone() }
+        abran.ui.account(mut v, corner, "themed-account")
+        abran.ui.drawer(mut v, abran.ui.Drawer { id: "drawer", title: "Menu" }, wasm, { v =>
+            v.class("ui-button")
+            v.attr("data-variant", "accent")
+            v.attr("data-size", "normal")
+            v.text("Open drawer")
+        }) { v =>
+            abran.ui.drawer_links(mut v, [abran.ui.Link.new("Current page", path), abran.ui.Link.new("Other page", "$root/controls/")], path)
+        }
+    }
+    example(mut v, "Bar with links", "", "") { v =>
+        abran.ui.nav(mut v, abran.ui.Nav { links: links(root), path: path.clone(), label: "Example", compact: true }, wasm)
+    }
+    example(mut v, "Bar with buttons", "", "") { v =>
+        let ranges = [(range.clone(), range.clone()) for range in ["24 hours", "7 days", "30 days", "1 year"]]
+        abran.ui.nav_tabs(mut v, abran.ui.Tabs { id: "range", label: "Time range", tabs: ranges, active: "7 days", compact: true }, wasm)
+    }
+    example(mut v, "Avatar", "Initials take over when there is no picture or it fails to load.", "") { v =>
+        abran.ui.avatar(mut v, member())
+        abran.ui.avatar(mut v, abran.ui.User { name: "AbranLabs" })
+        abran.ui.avatar(mut v, abran.ui.User { name: "Missing Picture", avatar: "/missing.png" })
+    }
+    v.section(class: "g-section") { v =>
+        v.h2 { v => v.text("Footers") }
+        abran.ui.footer(mut v, abran.ui.Footer {
+            copyright: "© 2026 AbranLabs",
+            note: "All rights reserved",
+            links: [abran.ui.Link.new("Status", "#status"), abran.ui.Link.new("Terms", "#terms"), abran.ui.Link.new("Privacy", "#privacy")],
+            socials: socials(),
+        })
+        abran.ui.footer(mut v, abran.ui.Footer { copyright: "© 2026 LinkStartExpress", note: "All rights reserved" })
+    }
+}
