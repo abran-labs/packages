@@ -1,0 +1,43 @@
+namespace abran.ui.generate
+
+priv const TOKENS: str = ":root {\n  --ui-background: oklch(0.175 0.006 270);\n  --ui-border: #333;\n  --ui-width: 1120px;\n}"
+priv const GOOD: str = "{\"name\":\"test\",\"label\":\"Test\",\"description\":\"A test.\",\"primary\":\"oklch(0.7 0.1 258)\",\"primaryForeground\":\"oklch(0.16 0.014 258)\",\"accent\":\"oklch(0.26 0.03 258)\",\"accentForeground\":\"oklch(0.88 0.038 258)\"}"
+
+priv fn problems(from: str, to: str) -> str {
+    let found: Vec<str> = []
+    let _ = read_theme("test", GOOD.replace(from, to), colour_tokens(TOKENS), mut found)
+    std.text.join(found, "\n")
+}
+
+test "src/generated matches its sources" {
+    provide { std.sys.SystemFs } {
+        for file in outputs("ui")? {
+            assert std.sys.Fs.read_text("ui/src/generated/${file.path}")? == file.text
+        }
+    }
+}
+
+test "a theme that breaks a rule is refused" {
+    assert problems("", "") == ""
+    assert problems("\"label\":\"Test\",", "").contains("\"label\" is missing")
+    assert problems("\"label\"", "\"lable\"").contains("\"lable\" is not a theme field")
+    assert problems("\"test\"", "\"other\"").contains("\"name\" is \"other\"")
+    assert problems("oklch(0.7 0.1 258)", "blurple").contains("\"primary\" is not a colour")
+    assert problems("oklch(0.7 0.1 258)", "#fff; } body { display: none").contains("\"primary\" is not a colour")
+    assert problems("oklch(0.7 0.1 258)", "#77a0dc80").contains("must not be see-through")
+    assert problems("oklch(0.16 0.014 258)", "#ffffff").contains("primaryForeground on primary is")
+    assert problems("oklch(0.7 0.1 258)", "oklch(0.4 0.1 258)").contains("on the background is")
+    assert problems("\"label\"", "\"tokens\":{\"width\":\"#333\"},\"label\"").contains("not a colour in tokens.css")
+}
+
+test "a colour one theme changes is put back by the others" {
+    let tokens = colour_tokens(TOKENS)
+    let found: Vec<str> = []
+    let themes: Vec<Theme> = []
+    for text in [GOOD.clone(), GOOD.replace("\"label\"", "\"tokens\":{\"border\":\"#444\"},\"label\"")] {
+        if read_theme("test", text, tokens, mut found) is .Some(theme) { themes.push(theme) }
+    }
+    let css = theme_css(themes, tokens)
+    assert css.contains("--ui-border: #333;")
+    assert css.contains("--ui-border: #444;")
+}

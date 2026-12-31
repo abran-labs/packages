@@ -1,0 +1,24 @@
+/// The shared look of the AbranLabs websites, for `blood-web`.
+namespace abran.ui
+
+priv const THEME_TOPIC: str = "ui-theme"
+
+pub fn Theme.from_name(name: str) -> Option<Theme> {
+    for theme in Theme.all() {
+        if theme.name() == name { return .Some(theme) }
+    }
+    .None
+}
+
+/// Changes the theme of the whole page, the stars included.
+pub fn set_theme<M: std.Storable>(mut c: web.Cmds<M>, theme: Theme) {
+    c.set_doc_attr("data-ui-theme", theme.name())
+    c.broadcast(THEME_TOPIC, theme.name(), sticky: true)
+}
+
+/// A whole document in `theme`, for `Site.add_html`. `web.page` can't put an attribute on `<html>`.
+pub fn page(head: web.Head, theme: Theme, body: (mut web.View<()>) -> ()) -> str {
+    let html = web.page(head, body)
+    let at = (html.find("<html") ?? 0) + 5
+    "${html[0..at]} data-ui-theme=\"${theme.name()}\" style=\"background-color:${BACKGROUND}\"${html[at..html.len()]}"
+}

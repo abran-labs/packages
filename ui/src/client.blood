@@ -1,0 +1,8 @@
+namespace abran.ui
+
+/// The package's part of a site's `bw_call`, for `web.host.dispatch_all_prod`.
+pub fn mounts(mut m: web.Mounts) {
+    m.mount_prod(stars_app())
+    m.mount_prod(nav_app())
+    m.mount_prod(drawer_app())
+}

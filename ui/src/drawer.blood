@@ -1,0 +1,69 @@
+namespace abran.ui
+
+priv const DRAWER_ID: str = "ui-drawer"
+
+@derive(Copy, Eq, Show)
+pub enum DrawerMsg { Open, Close }
+
+/// Browsers open and close the drawer themselves through `commandfor` and `closedby`. This does it
+/// for the ones that don't know those yet, such as Safari before 26.2.
+priv fn drawer_client(_s: (), mut v: web.View<DrawerMsg>) {
+    // Only what has an event: the content of the server's HTML stays as it is.
+    v.div { v =>
+        v.el("button", key: "trigger") { v => v.on_click(.Open) }
+    }
+    v.el("dialog", key: "dialog") { v =>
+        v.on(web.CLICK) { e =>
+            let beside = e.local_x < 0.0 || e.local_x > e.width || e.local_y < 0.0 || e.local_y > e.height
+            if beside { .Some(DrawerMsg.Close) } else { .None }
+        }
+    }
+}
+
+priv fn drawer_on(mut _s: (), move msg: DrawerMsg, mut c: web.Cmds<DrawerMsg>) {
+    let dialog = web.Id.root().child("dialog")
+    c.skip_draw()
+    match msg {
+        // Or the browser would open it a second time.
+        .Open => { c.prevent_default(); c.show_modal(dialog) },
+        .Close => c.close_dialog(dialog),
+    }
+}
+
+priv fn drawer_app() -> web.App<(), DrawerMsg, ()> { web.App.new("ui-drawer", drawer_client, drawer_on) }
+
+/// The phone's button and the drawer it opens. The drawer is outside `ui-phone-only`: hidden by a
+/// wider window while open, it would still block the page.
+priv fn drawer<M: std.Storable>(
+    mut v: web.View<M>,
+    wasm: str,
+    trigger: (mut web.View<M>) -> (),
+    label: str,
+    body: (mut web.View<M>) -> (),
+) {
+    v.div { v =>
+        if !wasm.is_empty() {
+            v.attr("data-bw-island", "ui-drawer")
+            v.attr("data-bw-src", wasm)
+            v.attr("data-bw-feat", "host")
+        }
+        v.div(class: "ui-phone-only") { v =>
+            v.el("button") { v =>
+                v.attr("type", "button")
+                v.attr("aria-haspopup", "dialog")
+                v.attr("commandfor", DRAWER_ID)
+                v.attr("command", "show-modal")
+                trigger(mut v)
+            }
+        }
+        v.el("dialog", id: DRAWER_ID, class: "ui-sheet") { v =>
+            v.attr("aria-label", label)
+            v.attr("closedby", "any")
+            body(mut v)
+            v.el("form") { v =>
+                v.attr("method", "dialog")
+                v.el("button", class: "ui-sheet__close", label: "Close menu") { v => v.html(Icon.Close.svg()) }
+            }
+        }
+    }
+}

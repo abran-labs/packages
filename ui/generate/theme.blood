@@ -1,0 +1,217 @@
+namespace abran.ui.generate
+
+pub const DEFAULT_THEME: str = "nova"
+priv const MIN_CONTRAST: f64 = 4.5
+
+priv const REQUIRED: [str; 7] = ["name", "label", "description", "primary", "primaryForeground", "accent", "accentForeground"]
+priv const COLOURS: [str; 5] = ["primary", "primaryForeground", "primaryText", "accent", "accentForeground"]
+priv const OPTIONAL: [str; 3] = ["primaryText", "gradient", "tokens"]
+
+/// Every theme sets these from its own fields, so `tokens` may not.
+priv const RESERVED: [str; 7] = ["primary", "primary-foreground", "primary-text", "accent", "accent-foreground", "gradient-dark", "gradient-bright"]
+
+@derive(Eq, Show)
+pub struct Theme {
+    pub name: str
+    pub label: str
+    pub description: str
+    pub primary: str
+    /// `--ui-*` names without the prefix, in the order they are written.
+    pub values: Vec<(str, str)>
+    pub tokens: Vec<(str, str)>
+}
+
+priv fn lookup(pairs: [(str, str)], name: str) -> Option<str> {
+    for i in 0..pairs.len() {
+        if pairs[i].0 == name { return .Some(pairs[i].1.clone()) }
+    }
+    .None
+}
+
+priv fn listed(names: [str], name: str) -> bool {
+    for i in 0..names.len() {
+        if names[i] == name { return true }
+    }
+    false
+}
+
+/// Packed `0xRRGGBBAA`.
+pub fn colour(text: str) -> Option<u32> {
+    let bytes = std.bytes.of_str(text)
+    if color.parse_hex(bytes) is .Some(c) { return .Some(c) }
+    if color.parse_oklch(bytes) is .Some(c) { return .Some(c) }
+    if color.parse_rgb(bytes) is .Some(c) { return .Some(c) }
+    color.lookup_named(bytes)
+}
+
+pub fn contrast(a: u32, b: u32) -> f64 {
+    color.contrast_ratio(linear(a), linear(b))
+}
+
+priv fn linear(c: u32) -> color.Rgb {
+    color.Rgb.from_srgb_u8((c >> 24).to_u8(), (c >> 16).to_u8(), (c >> 8).to_u8())
+}
+
+pub fn css_hex(c: u32) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("#")
+    out.push_hex((c >> 8).to_u64(), 6, .Lower)
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+/// The colours in tokens.css that a theme may replace, with their normal values.
+pub fn colour_tokens(css: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let at: u64 = 0
+    while at < css.len() {
+        let mark = css.find_from("--ui-", at) ?? css.len()
+        if mark == css.len() { break }
+        let start = mark + 5
+        let end = start
+        while end < css.len() && is_name_byte(css.byte(end)) { end += 1 }
+        at = end
+        if end < css.len() && css.byte(end) == ':' {
+            let stop = css.find_from(";", end) ?? css.len()
+            let value = css[(end + 1)..stop].trim()
+            at = stop
+            if colour(value) is .Some(_) || value.starts_with("var(") || value.starts_with("color-mix(") {
+                out.push((css[start..end].clone(), value))
+            }
+        }
+    }
+    out
+}
+
+priv fn is_name_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-'
+}
+
+priv fn is_theme_name(name: str) -> bool {
+    if name.is_empty() || !(name.byte(0) >= 'a' && name.byte(0) <= 'z') { return false }
+    for i in 0..name.len() {
+        if !is_name_byte(name.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn text_field(json: std.json.Value, name: str) -> Option<str> {
+    let .Some(value) = json.get_view(name) else { return .None }
+    let .Some(text) = value.as_str() else { return .None }
+    if text.trim().is_empty() { .None } else { .Some(text) }
+}
+
+/// Reads one theme file and adds everything wrong with it to `problems`.
+pub fn read_theme(stem: str, text: str, tokens: [(str, str)], mut problems: Vec<str>) -> Option<Theme> {
+    let before = problems.len()
+    let parsed: Result<std.json.Value, std.json.Bad> = try { std.json.Value.parse(text)? }
+    let .Ok(json) = parsed else {
+        problems.push("${stem}.json: is not valid JSON")
+        return .None
+    }
+    if json is .Object { keys, .. } {
+        for i in 0..keys.len() {
+            let key = std.buf.get(keys, i)
+            if !listed(REQUIRED, key) && !listed(OPTIONAL, key) { problems.push("${stem}.json: \"${key}\" is not a theme field") }
+        }
+    } else {
+        problems.push("${stem}.json: is not an object")
+        return .None
+    }
+    for i in 0..REQUIRED.len() {
+        if text_field(json, REQUIRED[i]).is_none() { problems.push("${stem}.json: \"${REQUIRED[i]}\" is missing") }
+    }
+    let name = text_field(json, "name") ?? stem.clone()
+    if name != stem { problems.push("${stem}.json: \"name\" is \"${name}\"") }
+    if !is_theme_name(name) { problems.push("${stem}.json: \"name\" may only use lowercase letters, digits and dashes") }
+
+    for i in 0..COLOURS.len() {
+        let .Some(value) = text_field(json, COLOURS[i]) else { continue }
+        match colour(value) {
+            .None => problems.push("${stem}.json: \"${COLOURS[i]}\" is not a colour: ${value}"),
+            .Some(c) => if (c & 255) != 255 { problems.push("${stem}.json: \"${COLOURS[i]}\" must not be see-through: ${value}") },
+        }
+    }
+    let gradient: Vec<str> = []
+    if json.get_view("gradient") is .Some(ends) {
+        for end in ["dark", "bright"] {
+            let value = text_field(ends, end) ?? ""
+            if colour(value).is_none() { problems.push("${stem}.json: \"gradient.${end}\" is not a colour: ${value}") }
+            gradient.push(value)
+        }
+    }
+    let own: Vec<(str, str)> = []
+    if json.get_view("tokens") is .Some(set) && set is .Object { keys, .. } {
+        for i in 0..keys.len() {
+            let key = std.buf.get(keys, i).clone()
+            let value = text_field(set, key) ?? ""
+            if listed(RESERVED, key) { problems.push("${stem}.json: \"tokens.${key}\" has its own field") }
+            else if lookup(tokens, key).is_none() { problems.push("${stem}.json: \"tokens.${key}\" is not a colour in tokens.css") }
+            else if colour(value).is_none() { problems.push("${stem}.json: \"tokens.${key}\" is not a colour: ${value}") }
+            own.push((key, value))
+        }
+    }
+    if problems.len() > before { return .None }
+
+    let primary = text_field(json, "primary") ?? ""
+    let primary_foreground = text_field(json, "primaryForeground") ?? ""
+    let accent = text_field(json, "accent") ?? ""
+    let accent_foreground = text_field(json, "accentForeground") ?? ""
+    let primary_text = text_field(json, "primaryText")
+    let background = lookup(own, "background") ?? (lookup(tokens, "background") ?? "")
+    readable("${stem}.json: primaryForeground on primary", (primary_foreground.clone(), primary.clone()), mut problems)
+    readable("${stem}.json: accentForeground on accent", (accent_foreground.clone(), accent.clone()), mut problems)
+    readable("${stem}.json: primaryText (or primary) on the background", (primary_text.clone() ?? primary.clone(), background), mut problems)
+    if problems.len() > before { return .None }
+
+    let from_primary = "var(--ui-primary)"
+    .Some(Theme {
+        name: name.clone(),
+        label: text_field(json, "label") ?? "",
+        description: text_field(json, "description") ?? "",
+        primary: primary.clone(),
+        values: [
+            ("primary", primary),
+            ("primary-foreground", primary_foreground),
+            ("primary-text", primary_text ?? from_primary.clone()),
+            ("accent", accent),
+            ("accent-foreground", accent_foreground),
+            ("gradient-dark", gradient.get_cloned(0) ?? from_primary.clone()),
+            ("gradient-bright", gradient.get_cloned(1) ?? from_primary.clone()),
+        ],
+        tokens: own,
+    })
+}
+
+priv fn readable(what: str, pair: (str, str), mut problems: Vec<str>) {
+    let .Some(a) = colour(pair.0) else { return }
+    let .Some(b) = colour(pair.1) else { return }
+    let ratio = contrast(a, b)
+    if ratio < MIN_CONTRAST { problems.push("${what} is ${ratio}:1, below ${MIN_CONTRAST}:1") }
+}
+
+/// One block per theme. The default's `:root` weighs nothing, so it never beats a theme set on
+/// `<html>`. Every block sets the same variables, so a theme inside another inherits nothing from it.
+pub fn theme_css(themes: [Theme], tokens: [(str, str)]) -> str {
+    let overridden: Vec<str> = []
+    for i in 0..themes.len() {
+        for j in 0..themes[i].tokens.len() {
+            let key = themes[i].tokens[j].0
+            if !listed(overridden, key) { overridden.push(key.clone()) }
+        }
+    }
+    overridden.sort()
+    let blocks: Vec<str> = []
+    for i in 0..themes.len() {
+        let theme = themes[i]
+        let css = if theme.name == DEFAULT_THEME { ":where(:root),\n" } else { "" }
+        css.push("[data-ui-theme=\"${theme.name}\"] {\n")
+        for j in 0..theme.values.len() { css.push("  --ui-${theme.values[j].0}: ${theme.values[j].1};\n") }
+        for j in 0..overridden.len() {
+            let value = lookup(theme.tokens, overridden[j]) ?? (lookup(tokens, overridden[j]) ?? "")
+            css.push("  --ui-${overridden[j]}: ${value};\n")
+        }
+        css.push("}\n")
+        blocks.push(css)
+    }
+    std.text.join(blocks, "\n")
+}

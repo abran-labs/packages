@@ -1,0 +1,136 @@
+namespace abran.ui
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Link {
+    pub label: str
+    pub href: str
+    /// The pages below this one are not part of it.
+    pub exact: bool = false
+}
+
+pub fn Link.new(label: str, href: str) -> Link { Link { label: label.clone(), href: href.clone() } }
+
+priv fn without_slash(path: str) -> view str {
+    if path.len() > 1 && path.ends_with("/") { path[0..(path.len() - 1)] } else { path }
+}
+
+/// Whether `path` is this link's page or one below it. The home page has none below it.
+pub fn Link.is_active(link: Link, path: str) -> bool {
+    let here = without_slash(path)
+    let target = without_slash(link.href)
+    if here == target { return true }
+    target != "/" && !link.exact && here.starts_with(target) && here.byte(target.len()) == '/'
+}
+
+priv fn active_index(links: [Link], path: str) -> Option<u64> {
+    for i in 0..links.len() {
+        if links[i].is_active(path) { return .Some(i) }
+    }
+    .None
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct NavProps { pub links: Vec<Link>, pub path: str }
+
+/// `None` until the bar has been placed. The stylesheet draws the line until then.
+@derive(Copy, Eq, Show)
+pub enum Bar { None, Placed, Moving }
+
+@derive(Eq, Show)
+pub struct NavState {
+    pub links: Vec<Link>
+    pub active: Option<u64>
+    pub bar: Bar = .None
+    pub row: web.Rect = web.Rect {}
+}
+
+@derive(Eq, Show)
+pub enum NavMsg {
+    Follow(u64)
+    Resized
+    Row(Option<web.Rect>)
+    Label(Option<web.Rect>)
+    Settled
+    Key(web.WindowKeyEvent)
+}
+
+priv fn nav_init(move p: NavProps) -> NavState {
+    let active = active_index(p.links, p.path)
+    NavState { links: move p.links, active }
+}
+
+priv fn nav_draw(s: NavState, mut v: web.View<NavMsg>) {
+    for i in 0..s.links.len() {
+        let link = s.links[i]
+        v.span(class: "ui-nav__entry") { v =>
+            if i > 0 { v.span(class: "ui-nav__separator", decorative: true) { v => v.text("|") } }
+            v.link(link.href, class: "ui-nav__item") { v =>
+                if s.active == .Some(i) { v.attr("aria-current", "page") }
+                v.on(web.CLICK) { e => if e.shift || e.ctrl || e.alt || e.meta { .None } else { .Some(NavMsg.Follow(i)) } }
+                v.span(class: "ui-nav__label") { v => v.text(link.label) }
+            }
+        }
+    }
+    v.leaf("span", class: "ui-nav__bar", decorative: true)
+}
+
+priv const BAR: str = ".ui-nav__bar"
+
+priv fn nav_on(mut s: NavState, move msg: NavMsg, mut c: web.Cmds<NavMsg>) {
+    match move msg {
+        .Follow(i) => {
+            s.active = .Some(i)
+            c.measure("row", .Root)
+        },
+        .Resized => { c.skip_draw(); c.measure("row", .Root) },
+        .Row(rect) => {
+            c.skip_draw()
+            s.row = rect ?? web.Rect {}
+            if s.row.width == 0.0 {
+                s.bar = .None
+                c.remove_attr(.Root, "data-measured")
+            } else {
+                c.measure("label", .Select(".ui-nav__item[aria-current] .ui-nav__label"))
+            }
+        },
+        .Label(rect) => { c.skip_draw(); place_bar(mut s, rect, mut c) },
+        .Settled => {
+            c.skip_draw()
+            if s.bar is .Placed {
+                s.bar = .Moving
+                c.set_attr(.Root, "data-measured", "moving")
+            }
+        },
+        .Key(e) => { c.skip_draw(); menu_key(e, mut c) },
+    }
+}
+
+priv fn place_bar(mut s: NavState, label: Option<web.Rect>, mut c: web.Cmds<NavMsg>) {
+    let .Some(rect) = label else {
+        c.set_style(.Select(BAR), "opacity", "0")
+        return
+    }
+    let width = std.num.max(14.0f32, std.f32.round(rect.width - 8.0))
+    // The last letter's spacing is part of the label; 1px moves the line back under the text.
+    let left = rect.left - s.row.left + (rect.width - width) / 2.0 - 1.0
+    c.set_style(.Select(BAR), "left", "${left}px")
+    c.set_style(.Select(BAR), "width", "${width}px")
+    c.set_style(.Select(BAR), "opacity", "1")
+    if s.bar is .None {
+        s.bar = .Placed
+        c.set_attr(.Root, "data-measured", "placed")
+        c.request_frame("settled")
+    }
+}
+
+priv fn nav_listen(_s: NavState, mut sub: web.Subs<NavMsg>) {
+    sub.resize("row", .Root) { _e => .Resized }
+    sub.measured("row") { rect => .Row(rect) }
+    sub.measured("label") { rect => .Label(rect) }
+    sub.frame("settled") { _e => .Settled }
+    sub.window_key("menu") { move e => .Key(move e) }
+}
+
+pub fn nav_app() -> web.App<NavState, NavMsg, NavProps> {
+    web.App.from("ui-nav", nav_init, nav_draw, nav_on).listen(nav_listen)
+}

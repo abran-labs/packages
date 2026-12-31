@@ -1,0 +1,10 @@
+namespace abran.ui
+
+/// Square and see-through. A line separates its children.
+pub fn panel<M: std.Storable>(mut v: web.View<M>, body: (mut web.View<M>) -> ()) {
+    v.div(class: "ui-panel") { v => body(mut v) }
+}
+
+pub fn panel_section<M: std.Storable>(mut v: web.View<M>, body: (mut web.View<M>) -> ()) {
+    v.div(class: "ui-panel__section") { v => body(mut v) }
+}

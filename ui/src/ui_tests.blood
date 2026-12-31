@@ -1,0 +1,26 @@
+namespace abran.ui
+
+test "a link is active on its page and the pages below it" {
+    let docs = Link.new("Docs", "/docs/")
+    assert docs.is_active("/docs")
+    assert docs.is_active("/docs/start/")
+    assert !docs.is_active("/docs-old/")
+    assert !Link { label: "Docs", href: "/docs", exact: true }.is_active("/docs/start")
+    assert Link.new("Home", "/").is_active("/")
+    assert !Link.new("Home", "/").is_active("/docs/")
+}
+
+test "a phone keeps its stars when the browser's bars move" {
+    let phone = View { width: 390.0, height: 720.0, dpr: 3.0 }
+    assert !needs_new_stars(phone, View { height: 812.0, ..phone }, true)
+    assert needs_new_stars(phone, View { height: 500.0, ..phone }, true)
+    assert needs_new_stars(phone, View { height: 812.0, ..phone }, false)
+    assert needs_new_stars(phone, View { width: 430.0, ..phone }, true)
+    assert needs_new_stars(phone, View { dpr: 2.0, ..phone }, true)
+}
+
+test "initials come from the first two words" {
+    assert initials("Suna") == "S"
+    assert initials("  Abran   Labs GmbH") == "AL"
+    assert initials("Élodie Ångström") == "ÉÅ"
+}

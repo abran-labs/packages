@@ -1,0 +1,194 @@
+namespace abran.ui
+
+priv const MENU_ID: str = "ui-account-menu"
+priv const POST_ID: str = "ui-account-post"
+
+@derive(Eq, Show)
+pub struct User {
+    pub name: str
+    pub username: str = ""
+    /// The picture's address. The name's initials stand in for it when it is empty or fails to load.
+    pub avatar: str = ""
+}
+
+/// One line of the profile menu.
+pub struct Row {
+    pub label: str
+    pub href: str
+    pub icon: web.Html = web.Html.trusted("")
+    /// Sends a POST to `href`, for example to log out.
+    pub post: bool = false
+    /// A green dot at the row's end.
+    pub online: bool = false
+}
+
+pub struct Header {
+    pub links: Vec<Link>
+    /// The page's own address, to mark its link.
+    pub path: str
+    /// A guest when `None`.
+    pub user: Option<User> = .None
+    pub rows: Vec<Row> = []
+    /// The guests' button. Without a label there is none.
+    pub login: Link = Link { label: "", href: "" }
+    /// The address of the site's WebAssembly. Without it the bar's line doesn't slide, menus
+    /// have no arrow keys, and the drawer doesn't open in Safari before 26.2.
+    pub wasm: str = ""
+}
+
+/// The bar, and the profile menu or "Log in" button. On phones a drawer holds both.
+pub fn header<M: std.Storable>(mut v: web.View<M>, h: Header) {
+    v.header(class: "ui-header") { v =>
+        v.attr("data-account", "fixed")
+        v.div(class: "ui-header__row") { v =>
+            v.nav(class: "ui-nav", label: "Primary") { v =>
+                let props = NavProps { links: h.links.clone(), path: h.path.clone() }
+                if h.wasm.is_empty() {
+                    let state = nav_init(move props)
+                    let html = web.render_view<NavMsg>() { v => nav_draw(state, mut v) }
+                    v.div(class: "ui-nav__row") { v => v.html(web.Html.trusted(html)) }
+                } else {
+                    v.mount(nav_app().with(move props), class: "ui-nav__row", src: h.wasm)
+                }
+            }
+        }
+        v.div(class: "ui-header__account") { v =>
+            v.div(class: "ui-account") { v =>
+                match h.user {
+                    .Some(user) => signed_in(mut v, h, user),
+                    .None => guest(mut v, h),
+                }
+            }
+        }
+    }
+}
+
+priv fn guest<M: std.Storable>(mut v: web.View<M>, h: Header) {
+    let has_login = !h.login.label.is_empty()
+    if has_login {
+        v.div(class: "ui-desktop-only") { v => login_button(mut v, h.login) }
+    }
+    drawer(mut v, h.wasm, { v =>
+        v.class("ui-sheet-trigger")
+        v.attr("aria-label", "Open menu")
+        v.html(Icon.Menu.svg())
+    }, "Menu") { v =>
+        v.div(class: "ui-sheet__head") { v =>
+            v.h2(class: "ui-sheet__title") { v => v.text("Menu") }
+        }
+        drawer_links(mut v, h)
+        if has_login {
+            v.div(class: "ui-sheet__foot") { v => login_button(mut v, h.login) }
+        }
+    }
+}
+
+priv fn login_button<M: std.Storable>(mut v: web.View<M>, login: Link) {
+    button_link(mut v, login.href, size: .Large) { v => v.text(login.label) }
+}
+
+priv fn signed_in<M: std.Storable>(mut v: web.View<M>, h: Header, user: User) {
+    v.div(class: "ui-desktop-only") { v =>
+        v.el("button", class: "ui-account-trigger") { v =>
+            v.attr("aria-label", "Open account menu for ${user.name}")
+            v.attr("type", "button")
+            v.attr("aria-haspopup", "menu")
+            v.attr("popovertarget", MENU_ID)
+            trigger_body(mut v, user)
+        }
+        v.div(id: MENU_ID, class: "ui-menu ui-account-menu", role: "menu", label: "Account") { v =>
+            v.attr("popover", "")
+            account_head(mut v, user)
+            v.div(class: "ui-account-menu__rows", role: "none") { v =>
+                for i in 0..h.rows.len() { account_row(mut v, h.rows[i], "menuitem", i == 0) }
+            }
+        }
+    }
+    drawer(mut v, h.wasm, { v =>
+        v.class("ui-account-trigger")
+        v.attr("aria-label", "Open menu for ${user.name}")
+        trigger_body(mut v, user)
+    }, "Account menu for ${user.name}") { v =>
+        account_head(mut v, user)
+        drawer_links(mut v, h)
+        v.div(class: "ui-sheet__foot ui-account-menu__rows") { v =>
+            for row in h.rows { account_row(mut v, row, "", false) }
+        }
+    }
+    if h.rows.any({ row => row.post }) {
+        v.el("form", id: POST_ID, hidden: true) { v => v.attr("method", "post") }
+    }
+}
+
+priv fn trigger_body<M: std.Storable>(mut v: web.View<M>, user: User) {
+    avatar(mut v, user)
+    v.span(class: "ui-account-trigger__badge") { v => v.html(Icon.ChevronDown.svg()) }
+}
+
+priv fn account_head<M: std.Storable>(mut v: web.View<M>, user: User) {
+    v.div(class: "ui-account-menu__head") { v =>
+        avatar(mut v, user)
+        v.div(class: "ui-account-menu__who") { v =>
+            v.p(class: "ui-account-menu__name") { v => v.text(user.name) }
+            if !user.username.is_empty() {
+                v.p(class: "ui-account-menu__username") { v => v.text("@${user.username}") }
+            }
+        }
+    }
+}
+
+priv fn account_row<M: std.Storable>(mut v: web.View<M>, row: Row, role: str, autofocus: bool) {
+    v.el(if row.post { "button" } else { "a" }, class: "ui-account-menu__row", role: role, autofocus: autofocus) { v =>
+        if row.post {
+            v.attr("type", "submit")
+            v.attr("form", POST_ID)
+            v.attr("formaction", row.href)
+        } else {
+            v.attr("href", row.href)
+        }
+        v.html(row.icon)
+        v.span(class: "ui-account-menu__label") { v => v.text(row.label) }
+        if row.online { v.leaf("span", class: "ui-account-menu__online", decorative: true) }
+    }
+}
+
+priv fn drawer_links<M: std.Storable>(mut v: web.View<M>, h: Header) {
+    let active = active_index(h.links, h.path)
+    v.nav(class: "ui-sheet__list", label: "Primary") { v =>
+        for i in 0..h.links.len() {
+            v.link(h.links[i].href, class: "ui-sheet__link") { v =>
+                if active == .Some(i) { v.attr("aria-current", "page") }
+                v.text(h.links[i].label)
+            }
+        }
+    }
+}
+
+/// The first letters of the first two words.
+pub fn initials(name: str) -> str {
+    let out = ""
+    let words: u64 = 0
+    for word in name.split(" ") {
+        if word.is_empty() || words == 2 { continue }
+        words += 1
+        for c in word.chars() {
+            out.push(std.text.from_scalar(c))
+            break
+        }
+    }
+    out
+}
+
+pub fn avatar<M: std.Storable>(mut v: web.View<M>, user: User) {
+    if user.avatar.is_empty() {
+        v.span(class: "ui-avatar", decorative: true) { v => v.text(initials(user.name)) }
+        return
+    }
+    v.el("img", class: "ui-avatar") { v =>
+        v.attr("src", user.avatar)
+        v.attr("alt", "")
+        v.attr("width", "40")
+        v.attr("height", "40")
+        v.attr("data-initials", initials(user.name))
+    }
+}

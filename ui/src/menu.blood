@@ -1,0 +1,22 @@
+namespace abran.ui
+
+priv const OPEN_MENU: str = "[role=\"menu\"]:popover-open"
+priv const ITEM: str = ":is([role=\"menuitem\"], [role=\"menuitemradio\"])"
+
+/// The browser opens and closes a `popover`; this adds the arrow keys. `:focus` in the selector
+/// stands for the current item, since Blood can't ask which element has the focus.
+priv fn menu_key<M: std.Storable>(e: web.WindowKeyEvent, mut c: web.Cmds<M>) {
+    if !e.in_dialog || !e.in_widget || e.in_editable { return }
+    if e.key.shift || e.key.ctrl || e.key.alt || e.key.meta { return }
+    let first = "${OPEN_MENU} ${ITEM}:first-child"
+    let last = "${OPEN_MENU} ${ITEM}:last-child"
+    let target = match e.key.key {
+        "ArrowDown" => "${OPEN_MENU} ${ITEM}:focus + ${ITEM}, ${OPEN_MENU}:has(${ITEM}:last-child:focus) ${ITEM}:first-child",
+        "ArrowUp" => "${OPEN_MENU} ${ITEM}:has(+ ${ITEM}:focus), ${OPEN_MENU}:has(${ITEM}:first-child:focus) ${ITEM}:last-child",
+        "Home" => first,
+        "End" => last,
+        _ => return,
+    }
+    c.prevent_default()
+    c.focus_target(.Doc(target))
+}

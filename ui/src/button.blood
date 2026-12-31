@@ -1,0 +1,56 @@
+namespace abran.ui
+
+@derive(Copy, Eq, Show)
+pub enum Variant { Neutral, Accent, Contrast, Danger, Warning, Outline, Ghost, GhostMuted, GhostFaint, GhostDanger }
+
+priv fn Variant.attr(x: Variant) -> str {
+    match x {
+        .Neutral => "neutral",
+        .Accent => "accent",
+        .Contrast => "contrast",
+        .Danger => "danger",
+        .Warning => "warning",
+        .Outline => "outline",
+        .Ghost => "ghost",
+        .GhostMuted => "ghost-muted",
+        .GhostFaint => "ghost-faint",
+        .GhostDanger => "ghost-danger",
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Size { Small, Normal, Large }
+
+priv fn Size.attr(s: Size) -> str {
+    match s { .Small => "small", .Normal => "normal", .Large => "large" }
+}
+
+@derive(Copy)
+pub struct ButtonOptions {
+    pub variant: Variant = .Neutral
+    pub size: Size = .Normal
+    pub disabled: bool = false
+}
+
+/// `body` adds the label, and first any attribute or event:
+/// `abran.ui.button(mut v, variant: .Accent) { v => v.on_click(.Save); v.text("Save") }`.
+pub fn button<M: std.Storable>(mut v: web.View<M>, o: ButtonOptions = ButtonOptions {}, body: (mut web.View<M>) -> ()) {
+    v.el("button", class: "ui-button", disabled: o.disabled) { v =>
+        v.attr("type", "button")
+        look(mut v, o)
+        body(mut v)
+    }
+}
+
+pub fn button_link<M: std.Storable>(mut v: web.View<M>, href: str, o: ButtonOptions = ButtonOptions {}, body: (mut web.View<M>) -> ()) {
+    v.el("a", class: "ui-button") { v =>
+        if o.disabled { v.attr("aria-disabled", "true") } else { v.attr("href", href) }
+        look(mut v, o)
+        body(mut v)
+    }
+}
+
+priv fn look<M: std.Storable>(mut v: web.View<M>, o: ButtonOptions) {
+    v.attr("data-variant", o.variant.attr())
+    v.attr("data-size", o.size.attr())
+}
