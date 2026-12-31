@@ -57,3 +57,4 @@ body:has(.ui-tip:hover) .ui-tip:has(:focus-visible):not(:hover) { --ui-tip-focus
   .ui-tip > .ui-tooltip { transition: none; }
   .ui-tip:is(:hover, :has(:focus-visible)) > .ui-tooltip { animation-duration: 1ms; }
 }
+@supports not (anchor-name: --ui-tip) { .ui-tip > .ui-tooltip { display: none; } }

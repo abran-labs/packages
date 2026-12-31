@@ -84,3 +84,8 @@ html:has(.ui-menu[data-modal]:popover-open) body { pointer-events: none; }
 .ui-menu[popover] { pointer-events: auto; }
 .ui-menu__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-primary); }
 .ui-menu-root > .ui-account-menu[popover] { --menu-gap: 10px; inset: auto anchor(right) auto 8px; margin: var(--menu-gap) 0; }
+/* Browsers without anchors, such as Safari before 26: menus open in the middle, submenus inside their menu. */
+@supports not (anchor-name: --ui-menu) {
+  .ui-menu-root > .ui-menu:not(.ui-account-menu) { inset: 0; width: fit-content; height: fit-content; max-height: calc(100% - 16px); margin: auto; }
+  .ui-menu-root .ui-menu__item + .ui-menu { position: static; flex-shrink: 0; padding-inline-start: 12px; box-shadow: none; }
+}
