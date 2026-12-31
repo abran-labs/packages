@@ -37,7 +37,12 @@ priv fn active_index(links: [Link], path: str) -> Option<u64> {
 }
 
 @derive(Eq, Show, Default, web.Wire)
-pub struct NavProps { pub links: Vec<Link>, pub path: str }
+pub struct NavProps {
+    pub links: Vec<Link>
+    pub path: str
+    /// Buttons instead of links, and the topic that hears which one is pressed. `href` is then the value.
+    pub topic: str
+}
 
 /// `None` until the bar has been placed. The stylesheet draws the line until then.
 @derive(Copy, Eq, Show)
@@ -46,24 +51,29 @@ pub enum Bar { None, Placed, Moving }
 @derive(Eq, Show)
 pub struct NavState {
     pub links: Vec<Link>
+    pub topic: str = ""
     pub active: Option<u64>
     pub bar: Bar = .None
     pub row: web.Rect = web.Rect {}
 }
 
-@derive(Eq, Show)
+@derive(Copy, Eq, Show)
 pub enum NavMsg {
     Follow(u64)
     Resized
     Row(Option<web.Rect>)
     Label(Option<web.Rect>)
     Settled
-    Key(web.WindowKeyEvent)
 }
 
 priv fn nav_init(move p: NavProps) -> NavState {
-    let active = active_index(p.links, p.path)
-    NavState { links: move p.links, active }
+    let active: Option<u64> = .None
+    if p.topic.is_empty() {
+        active = active_index(p.links, p.path)
+    } else {
+        for i in 0..p.links.len() { if p.links[i].href == p.path { active = .Some(i) } }
+    }
+    NavState { links: move p.links, topic: move p.topic, active }
 }
 
 priv fn nav_draw(s: NavState, mut v: web.View<NavMsg>) {
@@ -71,10 +81,19 @@ priv fn nav_draw(s: NavState, mut v: web.View<NavMsg>) {
         let link = s.links[i]
         v.span(class: "ui-nav__entry") { v =>
             if i > 0 { v.span(class: "ui-nav__separator", decorative: true) { v => v.text("|") } }
-            v.link(link.href, class: "ui-nav__item") { v =>
-                if s.active == .Some(i) { v.attr("aria-current", "page") }
-                v.on(web.CLICK) { e => if e.shift || e.ctrl || e.alt || e.meta { .None } else { .Some(NavMsg.Follow(i)) } }
-                v.span(class: "ui-nav__label") { v => v.text(link.label) }
+            if s.topic.is_empty() {
+                v.link(link.href, class: "ui-nav__item") { v =>
+                    if s.active == .Some(i) { v.attr("aria-current", "page") }
+                    v.on(web.CLICK) { e => if e.shift || e.ctrl || e.alt || e.meta { .None } else { .Some(NavMsg.Follow(i)) } }
+                    v.span(class: "ui-nav__label") { v => v.text(link.label) }
+                }
+            } else {
+                v.el("button", class: "ui-nav__item") { v =>
+                    v.attr("type", "button")
+                    v.attr("aria-pressed", yes_no(s.active == .Some(i)))
+                    v.on_click(.Follow(i))
+                    v.span(class: "ui-nav__label") { v => v.text(link.label) }
+                }
             }
         }
     }
@@ -87,6 +106,7 @@ priv fn nav_on(mut s: NavState, move msg: NavMsg, mut c: web.Cmds<NavMsg>) {
     match move msg {
         .Follow(i) => {
             s.active = .Some(i)
+            if !s.topic.is_empty() { c.broadcast(s.topic, s.links[i].href) }
             c.measure("row", .Root)
         },
         .Resized => { c.skip_draw(); c.measure("row", .Root) },
@@ -97,7 +117,7 @@ priv fn nav_on(mut s: NavState, move msg: NavMsg, mut c: web.Cmds<NavMsg>) {
                 s.bar = .None
                 c.remove_attr(.Root, "data-measured")
             } else {
-                c.measure("label", .Select(".ui-nav__item[aria-current] .ui-nav__label"))
+                c.measure("label", .Select(".ui-nav__item:is([aria-current], [aria-pressed=\"true\"]) .ui-nav__label"))
             }
         },
         .Label(rect) => { c.skip_draw(); place_bar(mut s, rect, mut c) },
@@ -108,7 +128,6 @@ priv fn nav_on(mut s: NavState, move msg: NavMsg, mut c: web.Cmds<NavMsg>) {
                 c.set_attr(.Root, "data-measured", "moving")
             }
         },
-        .Key(e) => { c.skip_draw(); menu_key(e, mut c) },
     }
 }
 
@@ -135,9 +154,53 @@ priv fn nav_listen(_s: NavState, mut sub: web.Subs<NavMsg>) {
     sub.measured("row") { rect => .Row(rect) }
     sub.measured("label") { rect => .Label(rect) }
     sub.frame("settled") { _e => .Settled }
-    sub.window_key("menu") { move e => .Key(move e) }
 }
 
 pub fn nav_app() -> web.App<NavState, NavMsg, NavProps> {
     web.App.from("ui-nav", nav_init, nav_draw, nav_on).listen(nav_listen)
+}
+
+pub struct Nav {
+    pub links: Vec<Link>
+    /// The page's own address, to mark its link.
+    pub path: str
+    pub label: str = "Primary"
+    /// Fits about five items on a phone.
+    pub compact: bool = false
+}
+
+/// The bar on its own. The header has one already.
+pub fn nav<M: std.Storable>(mut v: web.View<M>, n: Nav, wasm: str) {
+    nav_bar(mut v, n.label, n.compact, NavProps { links: n.links.clone(), path: n.path.clone(), topic: "" }, wasm)
+}
+
+pub struct Tabs {
+    /// Unique on the page. A site's island hears the value with `sub.broadcast(abran.ui.tabs_topic(id)) { ... }`.
+    pub id: str
+    pub label: str
+    /// The value and the text of each button.
+    pub tabs: Vec<(str, str)>
+    pub active: str
+    pub compact: bool = false
+}
+
+pub fn tabs_topic(id: str) -> str { "ui-tabs:$id" }
+
+/// The same bar with buttons that change something on the page.
+pub fn nav_tabs<M: std.Storable>(mut v: web.View<M>, t: Tabs, wasm: str) {
+    let links = [Link.new(tab.1, tab.0) for tab in t.tabs]
+    nav_bar(mut v, t.label, t.compact, NavProps { links, path: t.active.clone(), topic: tabs_topic(t.id) }, wasm)
+}
+
+priv fn nav_bar<M: std.Storable>(mut v: web.View<M>, label: str, compact: bool, props: NavProps, wasm: str) {
+    v.nav(class: "ui-nav", label: label) { v =>
+        if compact { v.attr("data-density", "compact") }
+        if wasm.is_empty() {
+            let state = nav_init(props.clone())
+            let html = web.render_view<NavMsg>() { v => nav_draw(state, mut v) }
+            v.div(class: "ui-nav__row") { v => v.html(web.Html.trusted(html)) }
+        } else {
+            v.mount(nav_app().with(props.clone()), class: "ui-nav__row", src: wasm)
+        }
+    }
 }

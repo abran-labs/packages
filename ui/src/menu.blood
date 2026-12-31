@@ -6,6 +6,8 @@ pub enum RowKind {
     Item
     /// Goes to `href`.
     Link
+    /// Sends a POST to `href`, for example to log out.
+    Post
     /// Opens the rows after it that have `inside: true`.
     Sub
     /// On or off, with a tick. Closes the menu.
@@ -32,6 +34,10 @@ pub struct MenuRow {
     pub shortcut: str = ""
     pub danger: bool = false
     pub disabled: bool = false
+    /// The `d` of an outline icon's paths, shown before the label.
+    pub icon: Vec<str> = []
+    /// A green dot at the row's end. Only in the profile menu.
+    pub online: bool = false
     /// A dot in the colour of this theme.
     pub theme: str = ""
 }
@@ -51,6 +57,8 @@ pub struct Menu {
     pub end: bool = false
     /// The rows are themes: choosing one changes the page, and the button names the one in use.
     pub themes: bool = false
+    /// Makes it a profile menu, opened by the picture.
+    pub user: Option<User> = .None
 }
 
 /// A site's own island hears what was chosen with
@@ -88,6 +96,8 @@ pub enum MenuMsg {
     Key(web.KeyEvent)
     ForgetTyped
     ThemeIs(str)
+    /// Another island changed a row, such as the drawer's switch.
+    Said(str)
 }
 
 priv fn menu_init(move m: Menu) -> MenuState { MenuState { m: move m } }
@@ -151,7 +161,14 @@ pub fn menu_find(rows: [MenuRow], hot: Option<u64>, typed: str) -> Option<u64> {
 
 priv fn menu_draw(s: MenuState, mut v: web.View<MenuMsg>) {
     let o = ButtonOptions { variant: s.m.variant, size: s.m.size }
-    if s.m.icon.is_empty() {
+    if s.m.user is .Some(user) {
+        v.el("button", class: "ui-account-trigger") { v =>
+            v.attr("aria-label", "Open account menu for ${user.name}")
+            v.attr("type", "button")
+            menu_trigger(s, mut v)
+            account_trigger_body(mut v, user)
+        }
+    } else if s.m.icon.is_empty() {
         button(mut v, o) { v =>
             menu_trigger(s, mut v)
             if s.m.themes {
@@ -169,22 +186,35 @@ priv fn menu_draw(s: MenuState, mut v: web.View<MenuMsg>) {
     }
     v.div(key: "menu", id: s.m.id, class: "ui-menu", role: "menu", label: s.m.label, tab: .Skip) { v =>
         v.attr("popover", "")
-        v.attr("data-modal", "")
+        if s.m.user is .None { v.attr("data-modal", "") }
         if s.m.end { v.attr("data-align", "end") }
         v.on(web.TOGGLE) { e => .Some(MenuMsg.Toggled(e.open)) }
         v.on(web.KEY_DOWN) { e => .Some(MenuMsg.Key(e.clone())) }
-        let i: u64 = 0
-        while i < s.m.rows.len() {
-            menu_row(s, i, mut v)
-            i += 1
-            if s.m.rows[i - 1].kind is .Sub {
-                let first = i
-                while i < s.m.rows.len() && s.m.rows[i].inside { i += 1 }
-                let end = i
-                v.div(class: "ui-menu", role: "menu", label: s.m.rows[first - 1].label, tab: .Skip) { v =>
-                    v.on(web.POINTER_ENTER) { _e => .Some(MenuMsg.IntoSub) }
-                    for n in first..end { menu_row(s, n, mut v) }
-                }
+        if s.m.user is .Some(user) {
+            v.class("ui-account-menu")
+            account_head(mut v, user)
+            v.div(class: "ui-account-menu__rows", role: "none") { v => menu_rows(s, mut v) }
+        } else {
+            menu_rows(s, mut v)
+        }
+    }
+    if s.m.rows.any({ row => row.kind is .Post }) {
+        v.el("form", hidden: true) { v => v.attr("id", "${s.m.id}-post"); v.attr("method", "post") }
+    }
+}
+
+priv fn menu_rows(s: MenuState, mut v: web.View<MenuMsg>) {
+    let i: u64 = 0
+    while i < s.m.rows.len() {
+        menu_row(s, i, mut v)
+        i += 1
+        if s.m.rows[i - 1].kind is .Sub {
+            let first = i
+            while i < s.m.rows.len() && s.m.rows[i].inside { i += 1 }
+            let end = i
+            v.div(class: "ui-menu", role: "menu", label: s.m.rows[first - 1].label, tab: .Skip) { v =>
+                v.on(web.POINTER_ENTER) { _e => .Some(MenuMsg.IntoSub) }
+                for n in first..end { menu_row(s, n, mut v) }
             }
         }
     }
@@ -207,7 +237,8 @@ priv fn menu_row(s: MenuState, i: u64, mut v: web.View<MenuMsg>) {
     if row.kind is .Label { v.div(class: "ui-menu__label") { v => v.text(row.label) }; return }
     let role = match row.kind { .Check | .Switch => "menuitemcheckbox", .Radio => "menuitemradio", _ => "menuitem" }
     v.el(if row.kind is .Link { "a" } else { "button" }, class: "ui-menu__item", role: role, tab: .Skip) { v =>
-        if row.kind is .Link { v.attr("href", row.href) } else { v.attr("type", "button") }
+        row_target(row, s.m.id, mut v)
+        if s.m.user is .Some(_) { v.class("ui-account-menu__row") }
         v.attr("data-row", "$i")
         if row.danger { v.attr("data-variant", "danger") }
         if row.disabled { v.attr("aria-disabled", "true") }
@@ -218,7 +249,10 @@ priv fn menu_row(s: MenuState, i: u64, mut v: web.View<MenuMsg>) {
             v.on_click(.Choose(i))
         }
         if !row.theme.is_empty() { v.span(class: "ui-menu__dot") { v => v.attr("data-ui-theme", row.theme) } }
-        v.text(row.label)
+        if s.m.user is .Some(_) { account_row_body(row, mut v) } else {
+            if !row.icon.is_empty() { draw_outline(mut v, row.icon) }
+            v.text(row.label)
+        }
         if !row.shortcut.is_empty() { v.span(class: "ui-menu__shortcut") { v => v.text(row.shortcut) } }
         match row.kind {
             .Sub => {
@@ -249,6 +283,19 @@ priv fn menu_row(s: MenuState, i: u64, mut v: web.View<MenuMsg>) {
     }
 }
 
+/// What the browser does with a click on the row.
+priv fn row_target<M: std.Storable>(row: MenuRow, menu: str, mut v: web.View<M>) {
+    match row.kind {
+        .Link => v.attr("href", row.href),
+        .Post => {
+            v.attr("type", "submit")
+            v.attr("form", "${menu}-post")
+            v.attr("formaction", row.href)
+        },
+        _ => v.attr("type", "button"),
+    }
+}
+
 /// Whether the highlight is in the submenu of row `sub`, or nowhere.
 priv fn in_sub(s: MenuState, sub: u64) -> bool {
     let .Some(hot) = s.hot else { return true }
@@ -271,19 +318,20 @@ priv fn menu_open(mut s: MenuState, by_key: bool, mut c: web.Cmds<MenuMsg>) {
     go_to(mut s, if by_key { menu_step(s.m.rows, .None, "Home") } else { .None }, mut c)
 }
 
-priv fn menu_closed(mut s: MenuState, mut c: web.Cmds<MenuMsg>) {
+/// `back` puts the focus on the button. A click beside a profile menu keeps the focus where it went.
+priv fn menu_closed(mut s: MenuState, back: bool, mut c: web.Cmds<MenuMsg>) {
     s.open = false
     s.hot = .None
     s.sub = .None
     s.waiting = .None
     s.leaving = false
     s.typed = ""
-    c.focus_target(.Select("[popovertarget]"))
+    if back { c.focus_target(.Select("[popovertarget]")) }
 }
 
 priv fn menu_close(mut s: MenuState, mut c: web.Cmds<MenuMsg>) {
     c.hide_popover(menu_content())
-    menu_closed(mut s, mut c)
+    menu_closed(mut s, true, mut c)
 }
 
 priv fn open_sub(mut s: MenuState, i: u64, by_key: bool, mut c: web.Cmds<MenuMsg>) {
@@ -323,7 +371,7 @@ priv fn menu_on(mut s: MenuState, move msg: MenuMsg, mut c: web.Cmds<MenuMsg>) {
         .Press => { s.pressed = true; if s.open { menu_close(mut s, mut c) } else { menu_open(mut s, false, mut c) } },
         .Click => if s.pressed { s.pressed = false; c.prevent_default() },
         .OpenByKey => { c.prevent_default(); menu_open(mut s, true, mut c) },
-        .Toggled(open) => if open && !s.open { s.open = true; go_to(mut s, .None, mut c) } else if !open && s.open { menu_closed(mut s, mut c) },
+        .Toggled(open) => if open && !s.open { s.open = true; go_to(mut s, .None, mut c) } else if !open && s.open { let modal = s.m.user is .None; menu_closed(mut s, modal, mut c) },
         .Over(i) => {
             if s.hot == .Some(i) && !s.leaving { c.skip_draw(); return }
             go_to(mut s, .Some(i), mut c)
@@ -338,8 +386,17 @@ priv fn menu_on(mut s: MenuState, move msg: MenuMsg, mut c: web.Cmds<MenuMsg>) {
         .Choose(i) => choose(mut s, i, false, mut c),
         .Key(e) => menu_key_down(mut s, e, mut c),
         .ForgetTyped => { s.typed = ""; c.skip_draw() },
+        .Said(said) => for i in 0..s.m.rows.len() { if is_said(s.m.rows[i], said) is .Some(on) { s.m.rows[i].on = on } },
         .ThemeIs(name) => for i in 0..s.m.rows.len() { s.m.rows[i].on = s.m.rows[i].id == name },
     }
+}
+
+/// Whether `said` turned this row on or off.
+priv fn is_said(row: MenuRow, said: str) -> Option<bool> {
+    if row.id.is_empty() || !(row.kind is .Switch || row.kind is .Check) { return .None }
+    if said == "${row.id}=on" { return .Some(true) }
+    if said == "${row.id}=off" { return .Some(false) }
+    .None
 }
 
 priv fn menu_key_down(mut s: MenuState, e: web.KeyEvent, mut c: web.Cmds<MenuMsg>) {
@@ -360,8 +417,8 @@ priv fn menu_key_down(mut s: MenuState, e: web.KeyEvent, mut c: web.Cmds<MenuMsg
         "Enter" | " " => {
             if typing && e.key == " " { type_ahead(mut s, " ", mut c); return }
             let .Some(i) = s.hot else { return }
-            // Enter on a link is the browser's own click.
-            if s.m.rows[i].kind is .Link && e.key == "Enter" { return }
+            // The browser makes its own click of these.
+            if s.m.rows[i].kind is .Post || (s.m.rows[i].kind is .Link && e.key == "Enter") { return }
             c.prevent_default()
             if s.m.rows[i].kind is .Link { c.load(s.m.rows[i].href) }
             choose(mut s, i, true, mut c)
@@ -380,7 +437,7 @@ priv fn menu_listen(s: MenuState, mut sub: web.Subs<MenuMsg>) {
     if s.waiting is .Some(i) { sub.after("open$i", std.time.millis(100), .OpenSub) }
     if s.leaving { sub.after("close", std.time.millis(150), .CloseSub) }
     if !s.typed.is_empty() { sub.after("typed${s.typed.len()}", std.time.millis(1000), .ForgetTyped) }
-    if s.m.themes { sub.broadcast(THEME_TOPIC) { move name => .ThemeIs(move name) } }
+    if s.m.themes { sub.broadcast(THEME_TOPIC) { move name => .ThemeIs(move name) } } else { sub.broadcast(menu_topic(s.m.id)) { move said => .Said(move said) } }
 }
 
 priv fn menu_mounted(mut _s: MenuState, _env: web.Env, mut c: web.Cmds<MenuMsg>) { c.set_attr(.Root, "data-live", "") }
@@ -389,34 +446,19 @@ pub fn menu_app() -> web.App<MenuState, MenuMsg, Menu> {
     web.App.from("ui-menu", menu_init, menu_draw, menu_on).listen(menu_listen).on_mount(menu_mounted)
 }
 
-/// A button and the menu it opens.
+/// A button and the menu it opens. Without `wasm` it still opens, but only links and `Post` rows do something.
 pub fn menu<M: std.Storable>(mut v: web.View<M>, move m: Menu, wasm: str) {
-    v.mount(menu_app().with(move m), class: "ui-menu-root", src: wasm)
+    if wasm.is_empty() {
+        let state = menu_init(move m)
+        let html = web.render_view<MenuMsg>() { v => menu_draw(state, mut v) }
+        v.div(class: "ui-menu-root") { v => v.html(web.Html.trusted(html)) }
+    } else {
+        v.mount(menu_app().with(move m), class: "ui-menu-root", src: wasm)
+    }
 }
 
 /// A menu of every theme.
 pub fn theme_picker<M: std.Storable>(mut v: web.View<M>, current: Theme, wasm: str) {
     let rows = [MenuRow { id: t.name(), label: t.label(), theme: t.name(), kind: .Radio, on: t == current } for t in Theme.all()]
     menu(mut v, Menu { id: "ui-themes", label: "Theme", rows, size: .Large, end: true, themes: true }, wasm)
-}
-
-priv const ITEM: str = ":is([role=\"menuitem\"], [role=\"menuitemradio\"])"
-
-/// The arrow keys of the profile menu, which is plain HTML. `:focus` in the selector stands for the
-/// current item, since Blood can't ask which element has the focus.
-priv fn menu_key<M: std.Storable>(e: web.WindowKeyEvent, mut c: web.Cmds<M>) {
-    if !e.in_dialog || !e.in_widget || e.in_editable { return }
-    if e.key.shift || e.key.ctrl || e.key.alt || e.key.meta { return }
-    let open = "#${MENU_ID}:popover-open"
-    let first = "${open} ${ITEM}:first-child"
-    let last = "${open} ${ITEM}:last-child"
-    let target = match e.key.key {
-        "ArrowDown" => "${open} ${ITEM}:focus + ${ITEM}, ${open}:has(${ITEM}:last-child:focus) ${ITEM}:first-child",
-        "ArrowUp" => "${open} ${ITEM}:has(+ ${ITEM}:focus), ${open}:has(${ITEM}:first-child:focus) ${ITEM}:last-child",
-        "Home" => first,
-        "End" => last,
-        _ => return,
-    }
-    c.prevent_default()
-    c.focus_target(.Doc(target))
 }

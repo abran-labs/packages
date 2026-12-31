@@ -1,25 +1,14 @@
 namespace abran.ui
 
-priv const MENU_ID: str = "ui-account-menu"
-priv const POST_ID: str = "ui-account-post"
+/// The profile menu's `id`. A site hears its rows with `sub.broadcast(abran.ui.menu_topic(abran.ui.ACCOUNT)) { ... }`.
+pub const ACCOUNT: str = "ui-account"
 
-@derive(Eq, Show)
+@derive(Eq, Show, Default, web.Wire)
 pub struct User {
     pub name: str
     pub username: str = ""
     /// The picture's address. The name's initials stand in for it when it is empty or fails to load.
     pub avatar: str = ""
-}
-
-/// One line of the profile menu.
-pub struct Row {
-    pub label: str
-    pub href: str
-    pub icon: web.Html = web.Html.trusted("")
-    /// Sends a POST to `href`, for example to log out.
-    pub post: bool = false
-    /// A green dot at the row's end.
-    pub online: bool = false
 }
 
 pub struct Header {
@@ -28,7 +17,8 @@ pub struct Header {
     pub path: str
     /// A guest when `None`.
     pub user: Option<User> = .None
-    pub rows: Vec<Row> = []
+    /// The lines of the profile menu.
+    pub rows: Vec<MenuRow> = []
     /// The guests' button. Without a label there is none.
     pub login: Link = Link { label: "", href: "" }
     /// The address of the site's WebAssembly. Without it the bar's line doesn't slide, menus
@@ -41,42 +31,37 @@ pub fn header<M: std.Storable>(mut v: web.View<M>, h: Header) {
     v.header(class: "ui-header") { v =>
         v.attr("data-account", "fixed")
         v.div(class: "ui-header__row") { v =>
-            v.nav(class: "ui-nav", label: "Primary") { v =>
-                let props = NavProps { links: h.links.clone(), path: h.path.clone() }
-                if h.wasm.is_empty() {
-                    let state = nav_init(move props)
-                    let html = web.render_view<NavMsg>() { v => nav_draw(state, mut v) }
-                    v.div(class: "ui-nav__row") { v => v.html(web.Html.trusted(html)) }
-                } else {
-                    v.mount(nav_app().with(move props), class: "ui-nav__row", src: h.wasm)
-                }
-            }
+            nav(mut v, Nav { links: h.links.clone(), path: h.path.clone() }, h.wasm)
         }
         v.div(class: "ui-header__account") { v =>
-            v.div(class: "ui-account") { v =>
-                match h.user {
-                    .Some(user) => signed_in(mut v, h, user),
-                    .None => guest(mut v, h),
-                }
-            }
+            account(mut v, h, ACCOUNT)
         }
     }
 }
 
-priv fn guest<M: std.Storable>(mut v: web.View<M>, h: Header) {
+/// The header's corner on its own: the profile menu, or for a guest the "Log in" button. `id` is unique on the page.
+pub fn account<M: std.Storable>(mut v: web.View<M>, h: Header, id: str) {
+    v.div(class: "ui-account") { v =>
+        match h.user {
+            .Some(user) => signed_in(mut v, h, id, user),
+            .None => guest(mut v, h, id),
+        }
+    }
+}
+
+priv fn guest<M: std.Storable>(mut v: web.View<M>, h: Header, id: str) {
     let has_login = !h.login.label.is_empty()
     if has_login {
         v.div(class: "ui-desktop-only") { v => login_button(mut v, h.login) }
     }
-    drawer(mut v, h.wasm, { v =>
+    let parts = DrawerProps { links: h.links.len(), rows: if has_login { [.Link] } else { [] } }
+    drawer_frame(mut v, "${id}-drawer", "Menu", true, parts, h.wasm, { v =>
         v.class("ui-sheet-trigger")
         v.attr("aria-label", "Open menu")
         v.html(Icon.Menu.svg())
-    }, "Menu") { v =>
-        v.div(class: "ui-sheet__head") { v =>
-            v.h2(class: "ui-sheet__title") { v => v.text("Menu") }
-        }
-        drawer_links(mut v, h)
+    }) { v =>
+        drawer_title(mut v, "Menu")
+        drawer_links(mut v, h.links, h.path)
         if has_login {
             v.div(class: "ui-sheet__foot") { v => login_button(mut v, h.login) }
         }
@@ -87,42 +72,27 @@ priv fn login_button<M: std.Storable>(mut v: web.View<M>, login: Link) {
     button_link(mut v, login.href, size: .Large) { v => v.text(login.label) }
 }
 
-priv fn signed_in<M: std.Storable>(mut v: web.View<M>, h: Header, user: User) {
+priv fn signed_in<M: std.Storable>(mut v: web.View<M>, h: Header, id: str, user: User) {
     v.div(class: "ui-desktop-only") { v =>
-        v.el("button", class: "ui-account-trigger") { v =>
-            v.attr("aria-label", "Open account menu for ${user.name}")
-            v.attr("type", "button")
-            v.attr("aria-haspopup", "menu")
-            v.attr("popovertarget", MENU_ID)
-            trigger_body(mut v, user)
-        }
-        v.div(id: MENU_ID, class: "ui-menu ui-account-menu", role: "menu", label: "Account") { v =>
-            v.attr("popover", "")
-            account_head(mut v, user)
-            v.div(class: "ui-account-menu__rows", role: "none") { v =>
-                for i in 0..h.rows.len() { account_row(mut v, h.rows[i], "menuitem", i == 0) }
-            }
-        }
+        menu(mut v, Menu { id: id.clone(), label: "Account", rows: h.rows.clone(), end: true, user: .Some(user.clone()) }, h.wasm)
     }
-    drawer(mut v, h.wasm, { v =>
+    let parts = DrawerProps { links: h.links.len(), rows: [row.kind for row in h.rows] }
+    drawer_frame(mut v, "${id}-drawer", "Account menu for ${user.name}", true, parts, h.wasm, { v =>
         v.class("ui-account-trigger")
         v.attr("aria-label", "Open menu for ${user.name}")
-        trigger_body(mut v, user)
-    }, "Account menu for ${user.name}") { v =>
+        account_trigger_body(mut v, user)
+    }) { v =>
         account_head(mut v, user)
-        drawer_links(mut v, h)
+        drawer_links(mut v, h.links, h.path)
         v.div(class: "ui-sheet__foot ui-account-menu__rows") { v =>
-            for row in h.rows { account_row(mut v, row, "", false) }
+            for row in h.rows { drawer_row(mut v, row, id, h.wasm) }
         }
-    }
-    if h.rows.any({ row => row.post }) {
-        v.el("form", id: POST_ID, hidden: true) { v => v.attr("method", "post") }
     }
 }
 
-priv fn trigger_body<M: std.Storable>(mut v: web.View<M>, user: User) {
+priv fn account_trigger_body<M: std.Storable>(mut v: web.View<M>, user: User) {
     avatar(mut v, user)
-    v.span(class: "ui-account-trigger__badge") { v => v.html(Icon.ChevronDown.svg()) }
+    v.span(class: "ui-account-trigger__badge") { v => draw_outline(mut v, ["M6 9l6 6l6 -6"]) }
 }
 
 priv fn account_head<M: std.Storable>(mut v: web.View<M>, user: User) {
@@ -137,31 +107,10 @@ priv fn account_head<M: std.Storable>(mut v: web.View<M>, user: User) {
     }
 }
 
-priv fn account_row<M: std.Storable>(mut v: web.View<M>, row: Row, role: str, autofocus: bool) {
-    v.el(if row.post { "button" } else { "a" }, class: "ui-account-menu__row", role: role, autofocus: autofocus) { v =>
-        if row.post {
-            v.attr("type", "submit")
-            v.attr("form", POST_ID)
-            v.attr("formaction", row.href)
-        } else {
-            v.attr("href", row.href)
-        }
-        v.html(row.icon)
-        v.span(class: "ui-account-menu__label") { v => v.text(row.label) }
-        if row.online { v.leaf("span", class: "ui-account-menu__online", decorative: true) }
-    }
-}
-
-priv fn drawer_links<M: std.Storable>(mut v: web.View<M>, h: Header) {
-    let active = active_index(h.links, h.path)
-    v.nav(class: "ui-sheet__list", label: "Primary") { v =>
-        for i in 0..h.links.len() {
-            v.link(h.links[i].href, class: "ui-sheet__link") { v =>
-                if active == .Some(i) { v.attr("aria-current", "page") }
-                v.text(h.links[i].label)
-            }
-        }
-    }
+priv fn account_row_body<M: std.Storable>(row: MenuRow, mut v: web.View<M>) {
+    if !row.icon.is_empty() { draw_outline(mut v, row.icon) }
+    v.span(class: "ui-account-menu__label") { v => v.text(row.label) }
+    if row.online { v.leaf("span", class: "ui-account-menu__online", decorative: true) }
 }
 
 /// The first letters of the first two words.
