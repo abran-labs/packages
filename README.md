@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | [UI](ui) | Shared look for websites | `blood pkg add github:abran-labs/packages@ui-v0.0.2 --path ui --name abran.ui` |
 
-## For AI agents
+## Set up your agent
 
-```sh
-npx skills add abran-labs/packages
+```text
+Install the abran-packages skill from https://github.com/abran-labs/packages and read it.
 ```
