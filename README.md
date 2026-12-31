@@ -2,6 +2,12 @@
 
 # Packages
 
-| Package | What it is | Install |
+| Package | Description | Install |
 | --- | --- | --- |
-| [UI](ui) | Page shell, controls and colour themes for websites in Blood | `blood pkg add https://github.com/abran-labs/packages.git --tag ui-v0.0.1 --path ui --name abran.ui` |
+| [UI](ui) | Shared look for websites | `blood pkg add github:abran-labs/packages@ui-v0.0.1 --path ui --name abran.ui` |
+
+## For AI agents
+
+```sh
+npx skills add abran-labs/packages
+```

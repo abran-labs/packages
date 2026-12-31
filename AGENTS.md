@@ -10,16 +10,9 @@ Packages here are written in Blood and installed straight from this repo with `b
 
 Abran's older sites have their own copies of the `ui` look and don't use the package. Each one moves over when it is rewritten in Blood.
 
-## Release a package
+## Add or release a package
 
-1. Raise `version` in its `package.blood`, and the tag in the install commands of both READMEs.
-2. Commit, then tag that commit `<folder>-v<version>`, for example `ui-v0.1.0`, and push the tag.
-
-Never move a tag: projects lock its commit and contents. Before 1.0, raise the last number for fixes and additions, and the middle one when a project has to change its code.
-
-## Add a package
-
-Make a folder at the root and add it to the table in `README.md`. It belongs here unless it needs its own website or a second registry.
+Follow `skills/abran-packages/SKILL.md`. It is also the skill that agents in other projects load to use these packages, so keep it right when a step here changes.
 
 ## Rules
 

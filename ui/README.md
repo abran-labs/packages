@@ -7,11 +7,9 @@
 ## Install
 
 ```sh
-web=https://github.com/anomalyco/blood-web.git
-rev=7fa7b4e35525c610d31d289cbc2b05f0baa4982f
-blood pkg add $web --rev $rev --path pkg/web --name web
-blood pkg add $web --rev $rev --path pkg/web/build --name web.build --caps .Fs --caps .Stdio
-blood pkg add https://github.com/abran-labs/packages.git --tag ui-v0.0.1 --path ui --name abran.ui
+blood pkg add github:abran-labs/packages@ui-v0.0.1 --path ui --name abran.ui
+blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web
+blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web/build --name web.build --caps .Fs --caps .Stdio
 ```
 
 Keep `blood-web` on this exact commit.

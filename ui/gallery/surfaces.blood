@@ -53,7 +53,7 @@ priv fn code_blocks(wasm: str, mut v: web.View<()>) {
     abran.ui.code(mut v, abran.ui.Code {
         label: "Terminal",
         terminal: true,
-        parts: [(.Function, "blood"), (.Plain, " "), (.Text, "pkg add https://github.com/abran-labs/packages.git --path ui --name abran.ui")],
+        parts: [(.Function, "blood"), (.Plain, " "), (.Text, "pkg add csv")],
     }, wasm)
     abran.ui.code(mut v, abran.ui.Code {
         label: "save.blood",
