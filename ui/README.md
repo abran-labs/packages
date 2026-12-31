@@ -41,10 +41,19 @@ pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
 }
 ```
 
+`package.blood` needs `ffi: Ffi { symbols: ["bw_call"] }`. Build the WebAssembly first, then the site:
+
+```sh
+blood build site.bw_call -o site.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
+blood run site.main
+```
+
+Give every page the same header, stylesheets and scripts, so links switch pages without a reload.
+
 [`gallery`](gallery) is a full site with every part in use.
 
 ## Themes
 
-`nova`, `apex`, `void`, `nebula`, `solstice`, `aurora`, `lunar` and `blood`. Give one to `page` and `stars`, or set `data-ui-theme` on any element for just that part of the page.
+`nova`, `apex`, `void`, `nebula`, `solstice`, `aurora`, `lunar` and `blood`. Give one to `page` and `stars`, or set `data-ui-theme` on any element for just that part of the page. Use the `--ui-*` colours in your own CSS, and it follows the theme.
 
 Other people's work in here is listed in [THIRD_PARTY.md](THIRD_PARTY.md).

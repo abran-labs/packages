@@ -10,9 +10,23 @@ Packages here are written in Blood and installed straight from this repo with `b
 
 Abran's older sites have their own copies of the `ui` look and don't use the package. Each one moves over when it is rewritten in Blood.
 
-## Add or release a package
+## Add a package
 
-Follow `skills/abran-packages/SKILL.md`. It is also the skill that agents in other projects load to use these packages, so keep it right when a step here changes.
+1. Run `blood new NAME --lib --name abran.NAME` here. Delete the `AGENTS.md`, `.gitignore` and `.gitattributes` it makes.
+2. In its `package.blood`, set `version: "0.0.1"` and `caps` to only the access it needs, or `[]`.
+3. Add `"NAME"` to `members` in `workspace.blood`.
+4. Copy in `LICENSE`, write a short `README.md`, and add a row to the table in the root `README.md`.
+5. Release it.
+
+## Release a package
+
+1. Raise `version` in its `package.blood`: the last number for fixes and additions, the middle one if projects must change their code.
+2. Put the new tag in the install commands of both READMEs.
+3. Run `blood check && blood lint && blood test`, commit and push.
+4. Run `git tag NAME-vX.Y.Z && git push origin NAME-vX.Y.Z`. Never move a tag: projects lock its contents.
+5. Install it in an empty project and run `blood check` there.
+
+`skills/abran-packages` is the skill agents in other projects load to use these packages.
 
 ## Rules
 
