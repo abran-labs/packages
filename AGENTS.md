@@ -2,7 +2,7 @@
 
 One repo for the small packages Abran reuses across projects. Each package is a folder at the root, published as `@abran-labs/<folder>`. The packages don't depend on each other. Read a package's own `AGENTS.md`, if it has one, before changing it.
 
-`ui` is the only package for now. `onboard-kit/`, `rolink/` and `ai-auth-kit/` may sit in this folder on Abran's PC. They are separate repos, ignored here: don't add them unless he asks.
+Only the folders listed in `workspaces` belong to this repo. Any other folder beside them on Abran's PC is a separate, ignored repo: never add or mention it here.
 
 ## Change a package
 
