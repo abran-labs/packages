@@ -4,11 +4,20 @@ html {
   font-synthesis: none;
 }
 
-/* Pages fade into each other instead of cutting. Without support they just load. */
+/* Lets the nav underline slide to the next page. The page itself switches at once: a fade
+   shows a still picture of it, and clicks on that picture are lost. */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
   }
+}
+
+:root {
+  view-transition-name: none;
+}
+
+::view-transition {
+  pointer-events: none;
 }
 
 body {

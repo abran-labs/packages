@@ -135,7 +135,7 @@
 }
 
 ::view-transition-group(ui-nav-bar) {
-  animation-duration: 300ms;
+  animation-duration: 200ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
