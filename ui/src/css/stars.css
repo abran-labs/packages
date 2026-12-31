@@ -17,10 +17,6 @@
   }
 }
 
-.ui-stars[data-dimmed] {
-  opacity: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ui-stars {
     transition: none;

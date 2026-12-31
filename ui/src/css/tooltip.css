@@ -5,20 +5,13 @@
   font: 530 11px/16px var(--ui-font-sans); letter-spacing: 0.05px; font-variant-numeric: tabular-nums;
   color: var(--ui-foreground); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision;
   overflow-wrap: break-word; user-select: none; pointer-events: none;
-  transform-origin: var(--radix-tooltip-content-transform-origin, center);
   animation: ui-tooltip-in 120ms ease-out;
 }
 .ui-tooltip:has(> .ui-keys) { gap: 6px; padding-right: 5px; }
-.ui-tooltip[data-state="closed"] { animation: ui-tooltip-out 80ms ease-in forwards; }
-
-/* The shared element of core/tooltip.ts */
-.ui-tooltip[popover] { position: fixed; inset: auto; margin: 0; border: 0; overflow: visible; }
-.ui-tooltip[popover]:not(:popover-open) { display: none; }
 
 @keyframes ui-tooltip-in { from { opacity: 0; transform: scale(0.96); } }
-@keyframes ui-tooltip-out { to { opacity: 0; transform: scale(0.96); } }
-@media (prefers-reduced-motion: reduce) { .ui-tooltip, .ui-tooltip[data-state="closed"] { animation: none; } }
-@media (forced-colors: active) { .ui-tooltip, .ui-tooltip[popover] { border: 1px solid CanvasText; } }
+@media (prefers-reduced-motion: reduce) { .ui-tooltip { animation: none; } }
+@media (forced-colors: active) { .ui-tooltip { border: 1px solid CanvasText; } }
 
 /* <span class="ui-tip"><button>…</button><span class="ui-tooltip">…</span></span> needs no script.
    After 600ms under the mouse; at once from the keyboard, or within 300ms of another one. */

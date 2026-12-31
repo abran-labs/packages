@@ -37,7 +37,6 @@ priv const STYLES: str = r#":root {
   --ui-hairline-muted: #ffffff14;
   --ui-hairline: #ffffff1a;
   --ui-hairline-strong: #ffffff33;
-  --ui-scrim: #00000099;
   --ui-danger-text: #f17471;
   --ui-warning-text: #f2cf76;
 
@@ -232,10 +231,6 @@ html[data-session="guest"] [data-when="user"] {
   }
 }
 
-.ui-stars[data-dimmed] {
-  opacity: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ui-stars {
     transition: none;
@@ -384,7 +379,7 @@ a.ui-panel:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2p
 @media (hover: hover) {
   :is(.ui-button, .ui-icon-button):hover:not(:disabled, [aria-disabled="true"]) { background-image: var(--btn-hover); }
 }
-:is(.ui-button, .ui-icon-button):is(:active, [data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { background-image: var(--btn-press); }
+:is(.ui-button, .ui-icon-button):is(:active, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { background-image: var(--btn-press); }
 :is(.ui-button, .ui-icon-button):focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2px; }
 
 .ui-button:where([data-variant="warning"]) { color: var(--ui-warning-text); }
@@ -402,8 +397,8 @@ a.ui-panel:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2p
 @media (hover: hover) {
   .ui-button:is(:where([data-variant="ghost-muted"]), :where([data-variant="ghost-faint"])):hover:not(:disabled, [aria-disabled="true"]) { color: color-mix(in oklab, var(--ui-muted-foreground), var(--ui-foreground) 35%); }
 }
-.ui-button:is(:where([data-variant="ghost-muted"]), :where([data-variant="ghost-faint"])):is(:active, [data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: color-mix(in oklab, var(--ui-muted-foreground), var(--ui-foreground) 35%); }
-.ui-button:where([data-variant="ghost-muted"]):is([data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: var(--ui-foreground); }
+.ui-button:is(:where([data-variant="ghost-muted"]), :where([data-variant="ghost-faint"])):is(:active, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: color-mix(in oklab, var(--ui-muted-foreground), var(--ui-foreground) 35%); }
+.ui-button:where([data-variant="ghost-muted"]):is([aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: var(--ui-foreground); }
 
 /* Danger stays a grey button with a red label, so a red theme's solid accent button can't be taken for it.
    Hover adds OpenCode Desktop's dark red tint. */
@@ -465,7 +460,7 @@ a:is(.ui-button, .ui-icon-button)[aria-disabled="true"] { pointer-events: none; 
 .ui-icon-button:where([data-size="large"]) { width: 28px; height: 28px; }
 
 .ui-icon-button:where([data-variant="ghost-muted"]) { color: var(--ui-faint-foreground); }
-.ui-icon-button:where([data-variant="ghost-muted"]):is(:active, [data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: #dbdbdb; }
+.ui-icon-button:where([data-variant="ghost-muted"]):is(:active, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: #dbdbdb; }
 
 /* Fingers get 36px without the button growing. */
 @media (pointer: coarse) {
@@ -501,20 +496,13 @@ a:is(.ui-button, .ui-icon-button)[aria-disabled="true"] { pointer-events: none; 
   font: 530 11px/16px var(--ui-font-sans); letter-spacing: 0.05px; font-variant-numeric: tabular-nums;
   color: var(--ui-foreground); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision;
   overflow-wrap: break-word; user-select: none; pointer-events: none;
-  transform-origin: var(--radix-tooltip-content-transform-origin, center);
   animation: ui-tooltip-in 120ms ease-out;
 }
 .ui-tooltip:has(> .ui-keys) { gap: 6px; padding-right: 5px; }
-.ui-tooltip[data-state="closed"] { animation: ui-tooltip-out 80ms ease-in forwards; }
-
-/* The shared element of core/tooltip.ts */
-.ui-tooltip[popover] { position: fixed; inset: auto; margin: 0; border: 0; overflow: visible; }
-.ui-tooltip[popover]:not(:popover-open) { display: none; }
 
 @keyframes ui-tooltip-in { from { opacity: 0; transform: scale(0.96); } }
-@keyframes ui-tooltip-out { to { opacity: 0; transform: scale(0.96); } }
-@media (prefers-reduced-motion: reduce) { .ui-tooltip, .ui-tooltip[data-state="closed"] { animation: none; } }
-@media (forced-colors: active) { .ui-tooltip, .ui-tooltip[popover] { border: 1px solid CanvasText; } }
+@media (prefers-reduced-motion: reduce) { .ui-tooltip { animation: none; } }
+@media (forced-colors: active) { .ui-tooltip { border: 1px solid CanvasText; } }
 
 /* <span class="ui-tip"><button>…</button><span class="ui-tooltip">…</span></span> needs no script.
    After 600ms under the mouse; at once from the keyboard, or within 300ms of another one. */
@@ -559,7 +547,7 @@ body:has(.ui-tip:hover) .ui-tip:has(:focus-visible):not(:hover) { --ui-tip-focus
   --ui-faint-foreground: var(--ui-muted-foreground); /* faint is under 4.5:1 on this surface */
   z-index: 60; box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch;
   min-width: 160px; max-width: calc(100vw - 16px); padding: 2px; border-radius: var(--ui-radius-control);
-  max-height: var(--radix-dropdown-menu-content-available-height, none); overflow-y: auto; overscroll-behavior: contain;
+  overflow-y: auto; overscroll-behavior: contain;
   background: var(--ui-layer-1); box-shadow: var(--ui-elevation-floating); color: var(--ui-foreground); outline: none;
   font-family: var(--ui-font-sans); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision;
 }
@@ -573,11 +561,10 @@ body:has(.ui-tip:hover) .ui-tip:has(:focus-visible):not(:hover) { --ui-tip-focus
 a.ui-menu__item { cursor: pointer; }
 .ui-menu__item:where([data-variant="danger"]) { color: var(--ui-danger-text); }
 .ui-menu__item[data-highlighted],
-.ui-menu__item:not([data-radix-collection-item], [data-live] *, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible),
-.ui-menu:not(:has([data-highlighted])) .ui-menu__item[data-state="open"] { background: var(--ui-hover); }
+.ui-menu__item:not([data-live] *, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: var(--ui-hover); }
 .ui-menu__item:where([data-variant="danger"])[data-highlighted],
-.ui-menu__item:where([data-variant="danger"]):not([data-radix-collection-item], [data-live] *, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: #461516; }
-.ui-menu__item:is([data-disabled], :disabled, [aria-disabled="true"]) { opacity: 0.5; pointer-events: none; }
+.ui-menu__item:where([data-variant="danger"]):not([data-live] *, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: #461516; }
+.ui-menu__item:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; pointer-events: none; }
 .ui-menu__item > svg { flex: none; width: 16px; height: 16px; }
 .ui-menu__item > .ui-keys { margin-inline-start: auto; }
 
@@ -745,7 +732,6 @@ html:has(.ui-menu[data-modal]:popover-open) body { pointer-events: none; }
   .ui-switch:is(:checked, [data-state="checked"]) { background: Highlight; forced-color-adjust: none; }
 }
 
-.ui-dialog-scrim { position: fixed; inset: 0; z-index: 50; background: var(--ui-scrim); }
 .ui-dialog {
   --ui-faint-foreground: var(--ui-muted-foreground); /* faint is under 4.5:1 on this surface */
   position: fixed; inset: 0; z-index: 50; box-sizing: border-box; display: flex; flex-direction: column;
@@ -770,7 +756,6 @@ html:has(.ui-menu[data-modal]:popover-open) body { pointer-events: none; }
 .ui-dialog__foot { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 16px; }
 .ui-dialog__body:last-child { padding-bottom: 16px; }
 
-/* <dialog class="ui-dialog"> without React */
 dialog.ui-dialog { max-width: none; }
 dialog.ui-dialog:not([open]) { display: none; }
 dialog.ui-dialog::backdrop { background: #00000099; }
@@ -778,19 +763,6 @@ dialog.ui-dialog::backdrop { background: #00000099; }
 @media (forced-colors: active) { .ui-dialog { border: 1px solid CanvasText; } }
 html:has(dialog.ui-dialog[open]) { overflow: hidden; }
 .ui-dialog-root { display: contents; }
-
-/* A Radix dialog, or <dialog class="ui-sheet"> on a page without React. */
-.ui-sheet-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgb(0 0 0 / 0.6);
-  animation: ui-fade-in 500ms ease;
-}
-
-.ui-sheet-scrim[data-state="closed"] {
-  animation: ui-fade-out 300ms ease forwards;
-}
 
 .ui-sheet {
   position: fixed;
@@ -823,10 +795,6 @@ html:has(dialog.ui-dialog[open]) { overflow: hidden; }
   left: 0;
   border-width: 0 1px 0 0;
   --sheet-from: -100%;
-}
-
-.ui-sheet[data-state="closed"] {
-  animation: ui-sheet-out 300ms ease forwards;
 }
 
 dialog.ui-sheet:not([open]) {
@@ -971,7 +939,7 @@ dialog.ui-sheet:not([open])::backdrop {
   cursor: pointer;
 }
 
-.ui-sheet-trigger:is(:hover, [data-state="open"]) {
+.ui-sheet-trigger:hover {
   background: var(--ui-hover);
 }
 
@@ -1014,13 +982,6 @@ dialog.ui-sheet:not([open])::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-sheet,
-  .ui-sheet[data-state="closed"],
-  .ui-sheet-scrim,
-  .ui-sheet-scrim[data-state="closed"] {
-    animation: none;
-  }
-
   dialog.ui-sheet:is([open], :not([open])),
   dialog.ui-sheet:is([open], :not([open]))::backdrop {
     animation: none;
@@ -1380,7 +1341,6 @@ dialog.ui-sheet:not([open])::backdrop {
 /* Every wrapper is a flex box: in a normal one, the page's line height would
    push the button off the bar's centre line. */
 .ui-account,
-.ui-account__state,
 .ui-account :is(.ui-desktop-only, .ui-phone-only) {
   display: flex;
   align-items: center;
@@ -1451,7 +1411,7 @@ img.ui-avatar[data-initials]::after {
     background-color 150ms ease;
 }
 
-.ui-account-trigger:is(:hover, [data-state="open"], :has(+ :popover-open)) {
+.ui-account-trigger:is(:hover, :has(+ :popover-open)) {
   border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
   background: var(--ui-accent);
 }
@@ -1489,7 +1449,7 @@ img.ui-avatar[data-initials]::after {
   height: 12px;
 }
 
-.ui-account-trigger:is(:hover, [data-state="open"], :has(+ :popover-open)) > .ui-account-trigger__badge {
+.ui-account-trigger:is(:hover, :has(+ :popover-open)) > .ui-account-trigger__badge {
   color: var(--ui-primary-text);
 }
 
@@ -1499,7 +1459,6 @@ img.ui-avatar[data-initials]::after {
   padding: 0;
 }
 
-/* The same panel as a native popover, on a page without React. */
 .ui-account-menu[popover] {
   position: fixed;
   inset: calc(var(--ui-header-top) + 50px) max(var(--ui-gutter), calc((100% - var(--ui-width)) / 2)) auto auto;

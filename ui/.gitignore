@@ -1,8 +1,0 @@
-node_modules
-dist
-gallery/dist
-src/themes.generated.ts
-notes
-*.log
-*.tgz
-.DS_Store

@@ -3,7 +3,7 @@
 .ui-icon-button[data-size="large"] { width: 28px; height: 28px; }
 
 .ui-icon-button[data-variant="ghost-muted"] { color: var(--ui-faint-foreground); }
-.ui-icon-button[data-variant="ghost-muted"]:is(:active, [data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: #dbdbdb; }
+.ui-icon-button[data-variant="ghost-muted"]:is(:active, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: #dbdbdb; }
 
 /* Fingers get 36px without the button growing. */
 @media (pointer: coarse) {

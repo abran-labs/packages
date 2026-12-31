@@ -1,4 +1,3 @@
-.ui-dialog-scrim { position: fixed; inset: 0; z-index: 50; background: var(--ui-scrim); }
 .ui-dialog {
   --ui-faint-foreground: var(--ui-muted-foreground); /* faint is under 4.5:1 on this surface */
   position: fixed; inset: 0; z-index: 50; box-sizing: border-box; display: flex; flex-direction: column;
@@ -23,7 +22,6 @@
 .ui-dialog__foot { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 16px; }
 .ui-dialog__body:last-child { padding-bottom: 16px; }
 
-/* <dialog class="ui-dialog"> without React */
 dialog.ui-dialog { max-width: none; }
 dialog.ui-dialog:not([open]) { display: none; }
 dialog.ui-dialog::backdrop { background: #00000099; }
