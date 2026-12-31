@@ -1,0 +1,13 @@
+{
+  "name": "void",
+  "label": "Void",
+  "description": "Muted violet.",
+  "primary": "oklch(0.73 0.09 292)",
+  "primaryForeground": "oklch(0.18 0.012 292)",
+  "accent": "oklch(0.255 0.028 292)",
+  "accentForeground": "oklch(0.88 0.035 292)",
+  "gradient": {
+    "dark": "#5A0FD0",
+    "bright": "#E07BFF"
+  }
+}

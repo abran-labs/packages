@@ -1,0 +1,58 @@
+html {
+  background: var(--ui-background);
+  scrollbar-gutter: stable;
+  font-synthesis: none;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  color: var(--ui-foreground);
+  font-family: var(--ui-font-sans);
+  background: radial-gradient(
+    circle at top right,
+    color-mix(in oklab, var(--ui-primary) 14%, var(--ui-background)) 0%,
+    var(--ui-background) 40%
+  );
+}
+
+/* The gutter already keeps the scrollbar's space, so the scroll lock of an
+   open dialog must not add it a second time. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+}
+
+::selection {
+  background: var(--ui-selection);
+  color: var(--ui-foreground);
+}
+
+.ui-link {
+  color: var(--ui-primary-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-underline-offset: 4px;
+}
+
+.ui-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.ui-link:focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 2px;
+}
+
+.ui-wordmark {
+  background: linear-gradient(to top right, var(--ui-gradient-dark), var(--ui-gradient-bright));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Pages built once for everyone render the guest and the signed-in parts
+   together; the server's html[data-session] picks one before first paint. */
+html[data-session]:not([data-session="guest"]) [data-when="guest"],
+html[data-session="guest"] [data-when="user"] {
+  display: none !important;
+}

@@ -1,0 +1,83 @@
+{
+  "name": "@abran-labs/ui",
+  "version": "0.1.0",
+  "description": "The shared look of the AbranLabs websites: page shell, controls and colour themes.",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": [
+    "**/*.css",
+    "./dist/browser.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    },
+    "./react/*": {
+      "types": "./dist/react/*.d.ts",
+      "default": "./dist/react/*.js"
+    },
+    "./browser.js": "./dist/browser.js",
+    "./styles.css": "./dist/styles.css",
+    "./styles.layer.css": "./dist/styles.layer.css",
+    "./themes.css": "./dist/themes.css",
+    "./themes/*.css": "./dist/themes/*.css",
+    "./fonts.css": "./dist/fonts.css",
+    "./fonts-inline.css": "./dist/fonts-inline.css",
+    "./fonts/*": "./dist/fonts/*",
+    "./tailwind/v3": {
+      "types": "./dist/tailwind/v3.d.ts",
+      "default": "./dist/tailwind/v3.js"
+    },
+    "./tailwind/v4.css": "./dist/tailwind/v4.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY.md"
+  ],
+  "scripts": {
+    "generate": "bun scripts/generate.ts",
+    "build": "bun scripts/build.ts",
+    "build:wip": "bun scripts/build.ts --allow-missing",
+    "check": "bun run generate && tsc --noEmit",
+    "test": "bun test",
+    "gallery": "bun scripts/gallery.ts",
+    "gallery:serve": "bun scripts/gallery.ts --serve",
+    "prepack": "bun run build"
+  },
+  "dependencies": {
+    "@tabler/icons-react": "^3.61.0",
+    "radix-ui": "^1.9.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  }
+}

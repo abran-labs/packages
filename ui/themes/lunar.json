@@ -1,0 +1,9 @@
+{
+  "name": "lunar",
+  "label": "Lunar",
+  "description": "Near-white, no colour.",
+  "primary": "oklch(0.939 0 0)",
+  "primaryForeground": "oklch(0.204 0 0)",
+  "accent": "oklch(0.265 0.007 270)",
+  "accentForeground": "oklch(0.925 0.006 270)"
+}

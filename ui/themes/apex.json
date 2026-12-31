@@ -1,0 +1,13 @@
+{
+  "name": "apex",
+  "label": "Apex",
+  "description": "Warm gold.",
+  "primary": "oklch(0.8 0.1 88)",
+  "primaryForeground": "oklch(0.18 0.02 88)",
+  "accent": "oklch(0.27 0.035 88)",
+  "accentForeground": "oklch(0.9 0.05 88)",
+  "gradient": {
+    "dark": "#B14A00",
+    "bright": "#FFE25C"
+  }
+}

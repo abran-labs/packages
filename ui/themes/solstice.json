@@ -1,0 +1,13 @@
+{
+  "name": "solstice",
+  "label": "Solstice",
+  "description": "Pale gold.",
+  "primary": "oklch(0.841 0.066 84)",
+  "primaryForeground": "oklch(0.192 0.019 77)",
+  "accent": "oklch(0.285 0.024 81)",
+  "accentForeground": "oklch(0.944 0.049 90)",
+  "gradient": {
+    "dark": "#A9793F",
+    "bright": "#F4E2BD"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "nova",
+  "label": "Nova",
+  "description": "Calm blue.",
+  "primary": "oklch(0.7 0.1 258)",
+  "primaryForeground": "oklch(0.16 0.014 258)",
+  "accent": "oklch(0.26 0.03 258)",
+  "accentForeground": "oklch(0.88 0.038 258)",
+  "gradient": {
+    "dark": "#1226C4",
+    "bright": "#4DE5FF"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "nebula",
+  "label": "Nebula",
+  "description": "Soft lavender.",
+  "primary": "oklch(0.75 0.1 298)",
+  "primaryForeground": "oklch(0.18 0.012 298)",
+  "accent": "oklch(0.255 0.03 298)",
+  "accentForeground": "oklch(0.88 0.04 298)",
+  "gradient": {
+    "dark": "#4E1FD6",
+    "bright": "#D6A8FF"
+  }
+}

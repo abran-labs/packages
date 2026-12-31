@@ -1,0 +1,14 @@
+{
+  "name": "blood",
+  "label": "Blood",
+  "description": "Deep red.",
+  "primary": "oklch(0.575 0.217 21.6)",
+  "primaryForeground": "oklch(0.985 0.006 20)",
+  "primaryText": "#ff4258",
+  "accent": "oklch(0.265 0.05 20)",
+  "accentForeground": "oklch(0.89 0.045 15)",
+  "gradient": {
+    "dark": "#b8162e",
+    "bright": "#ff4258"
+  }
+}

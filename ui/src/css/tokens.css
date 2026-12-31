@@ -1,0 +1,63 @@
+:root {
+  color-scheme: dark;
+
+  --ui-background: oklch(0.175 0.006 270);
+  --ui-surface-low: oklch(0.195 0.006 270);
+  --ui-popover: oklch(0.2 0.007 270);
+  --ui-card: oklch(0.21 0.007 270);
+  --ui-muted: oklch(0.255 0.007 270);
+  --ui-secondary: oklch(0.265 0.007 270);
+  --ui-input: oklch(0.295 0.008 270);
+  --ui-border: oklch(0.305 0.008 270);
+
+  --ui-foreground: oklch(0.925 0.006 270);
+  --ui-secondary-foreground: oklch(0.89 0.006 270);
+  --ui-muted-foreground: oklch(0.68 0.008 270);
+  --ui-faint-foreground: oklch(0.6 0.008 270);
+
+  --ui-destructive: oklch(0.64 0.145 25);
+  --ui-destructive-foreground: oklch(0.985 0.003 270);
+  --ui-success: oklch(0.68 0.08 220);
+  --ui-warning: oklch(0.86 0.173 92);
+  --ui-info: oklch(0.72 0.085 286);
+  --ui-online: oklch(0.696 0.17 162.48);
+
+  --ui-layer-3: oklch(0.35 0.008 270);
+  --ui-layer-4: oklch(0.475 0.009 270);
+
+  --ui-control-fill: #ffffff0f;
+  --ui-hover: #ffffff0f;
+  --ui-pressed: #ffffff1a;
+  --ui-hairline-muted: #ffffff14;
+  --ui-hairline: #ffffff1a;
+  --ui-hairline-strong: #ffffff33;
+  --ui-scrim: #00000099;
+  --ui-danger-text: #f17471;
+  --ui-warning-text: #f2cf76;
+
+  --ui-elevation-button: 0 -0.5px 0 0 #ffffff1a, 0 0 0 0.5px #ffffff33, 0 1px 2px 0 #00000066;
+  --ui-elevation-contrast: 0 -0.5px 0 0 #ffffff4d, 0 0 0 0.5px #ffffff66, 0 1px 2px 0 #00000066;
+  --ui-elevation-input: 0 -0.5px 0 0 #ffffff0f, 0 0 0 0.5px #ffffff29;
+  --ui-elevation-raised: 0 -0.5px 0 0 #ffffff0f, 0 0 0 0.5px #ffffff29, 0 1px 2px 0 #0000004d, 0 2px 4px 0 #0000004d;
+  --ui-elevation-floating: 0 -0.5px 0 0 #ffffff0f, 0 0 0 0.5px #ffffff29, 0 4px 8px 0 #0000004d, 0 8px 16px 0 #0000004d;
+  --ui-elevation-overlay: 0 -0.5px 0 0 #ffffff0f, 0 0 0 0.5px #ffffff29, 0 8px 16px 0 #0000004d, 0 16px 32px 0 #0000004d;
+
+  --ui-font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --ui-font-mono: OpenMono, "OpenMono Menlo", "OpenMono Consolas", "OpenMono Courier", ui-monospace, monospace;
+
+  --ui-radius-surface: 0;
+  --ui-radius-control: 6px;
+  --ui-radius-control-small: 4px;
+  --ui-width: 1120px;
+  --ui-gutter: 16px;
+}
+
+/* A var() is resolved where it is declared, so anything built from another
+   colour is declared again on every themed element. */
+:root,
+[data-ui-theme] {
+  --ui-ring: var(--ui-primary);
+  --ui-selection: color-mix(in oklab, var(--ui-primary) 28%, transparent);
+  --ui-layer-1: var(--ui-secondary);
+  --ui-layer-2: var(--ui-border);
+}

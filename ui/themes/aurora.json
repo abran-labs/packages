@@ -1,0 +1,13 @@
+{
+  "name": "aurora",
+  "label": "Aurora",
+  "description": "Bright teal.",
+  "primary": "oklch(0.808 0.105 185)",
+  "primaryForeground": "oklch(0.195 0.016 187)",
+  "accent": "oklch(0.277 0.021 187)",
+  "accentForeground": "oklch(0.92 0.038 187)",
+  "gradient": {
+    "dark": "#0E7A6D",
+    "bright": "#9EF2E4"
+  }
+}
