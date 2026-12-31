@@ -29,6 +29,8 @@ Blood can't read a package's files at build time, so `src/generated/` holds the 
 
 Plain HTML and CSS do as much as they can, so pages work without scripts: menus are popovers, dialogs and drawers are `<dialog>`, tooltips are CSS, and the browser places them with CSS anchors. Islands add the rest. A site's WebAssembly holds only the islands its `bw_call` mounts (`src/client.blood`). `Html` inside an island gets a `<span>` around it, so icons there use `draw_outline`.
 
+`assets/navigate.js` follows links without a reload: the header and stars stay, and everything after `.ui-header` is swapped. It is the one script of our own, because blood-web never starts islands in HTML that arrives later. A page with another header, stylesheet or script loads normally, as do links with `target="_self"`. After an update of `blood-web`, check that `window.__bwIslands` and the `bootAll` export of `blood-boot` still exist.
+
 ## See it
 
 ```sh

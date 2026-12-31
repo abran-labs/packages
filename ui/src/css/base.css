@@ -4,22 +4,6 @@ html {
   font-synthesis: none;
 }
 
-/* Lets the nav underline slide to the next page. The page itself switches at once: a fade
-   shows a still picture of it, and clicks on that picture are lost. */
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
-}
-
-:root {
-  view-transition-name: none;
-}
-
-::view-transition {
-  pointer-events: none;
-}
-
 body {
   min-height: 100vh;
   margin: 0;

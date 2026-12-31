@@ -139,11 +139,15 @@ pub fn outputs(root: str) -> Vec<Output> needs { std.sys.Fs } fails { std.sys.Io
     let canvas = HEADER.clone()
     canvas.push("/// blood-web's Canvas 2D adapter, which `web.runtime` leaves out.\npriv const CANVAS2D_JS: str = ${literal(std.sys.Fs.read_text("${root}/assets/blood-web/blood-canvas2d.min.js")?)}\n")
 
+    let navigate = HEADER.clone()
+    navigate.push("/// `assets/navigate.js`.\npriv const NAVIGATE_JS: str = ${literal(std.sys.Fs.read_text("${root}/assets/navigate.js")?)}\n")
+
     [
         Output { path: "themes.blood", text: themes_source(themes, tokens) },
         Output { path: "styles.blood", text: styles },
         Output { path: "fonts.blood", text: fonts },
         Output { path: "canvas2d.blood", text: canvas },
+        Output { path: "navigate.blood", text: navigate },
     ]
 }
 

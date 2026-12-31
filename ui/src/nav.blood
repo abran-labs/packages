@@ -57,9 +57,19 @@ pub struct NavState {
     pub row: web.Rect = web.Rect {}
 }
 
-@derive(Copy, Eq, Show)
+/// The page's address after `navigate.js` or the back button changed it.
+@derive(Eq, Show)
+pub struct Place { pub path: str }
+
+impl web.Route for Place {
+    fn parse(path: str) -> Option<Self> { .Some(Place { path: path[0..(path.find("?") ?? path.len())].clone() }) }
+    fn href(r: Self) -> str { r.path.clone() }
+}
+
+@derive(Eq, Show)
 pub enum NavMsg {
     Follow(u64)
+    At(Place)
     Resized
     Row(Option<web.Rect>)
     Label(Option<web.Rect>)
@@ -87,6 +97,8 @@ priv fn nav_draw(s: NavState, mut v: web.View<NavMsg>) {
             if i > 0 { v.span(class: "ui-nav__separator", decorative: true) { v => v.text("|") } }
             if s.topic.is_empty() {
                 v.link(link.href, class: "ui-nav__item") { v =>
+                    // Or `sub.route` changes the address itself, without the page.
+                    v.attr("data-native", "")
                     if s.active == .Some(i) { v.attr("aria-current", "page") }
                     v.on(web.CLICK) { e => if e.shift || e.ctrl || e.alt || e.meta { .None } else { .Some(NavMsg.Follow(i)) } }
                     v.span(class: "ui-nav__label") { v => v.text(link.label) }
@@ -111,6 +123,12 @@ priv fn nav_on(mut s: NavState, move msg: NavMsg, mut c: web.Cmds<NavMsg>) {
         .Follow(i) => {
             s.active = .Some(i)
             if !s.topic.is_empty() { c.broadcast(s.topic, s.links[i].href) }
+            c.measure("row", .Root)
+        },
+        .At(place) => {
+            let active = active_index(s.links, place.path)
+            if active == s.active { c.skip_draw(); return }
+            s.active = active
             c.measure("row", .Root)
         },
         .Resized => { c.skip_draw(); c.measure("row", .Root) },
@@ -161,7 +179,8 @@ priv fn place_bar(mut s: NavState, label: Option<web.Rect>, mut c: web.Cmds<NavM
     }
 }
 
-priv fn nav_listen(_s: NavState, mut sub: web.Subs<NavMsg>) {
+priv fn nav_listen(s: NavState, mut sub: web.Subs<NavMsg>) {
+    if s.topic.is_empty() { sub.route<Place, NavMsg> { move place => .At(move place) } }
     sub.resize("row", .Root) { _e => .Resized }
     sub.measured("row") { rect => .Row(rect) }
     sub.measured("label") { rect => .Label(rect) }
