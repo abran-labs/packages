@@ -250,3 +250,8 @@ dialog.ui-sheet:not([open])::backdrop {
 .ui-sheet-root {
   display: contents;
 }
+
+/* A drawer or dialog starts at its title, which is no control. */
+:is(.ui-sheet__title, .ui-dialog__title, .ui-account-menu__head):focus {
+  outline: none;
+}

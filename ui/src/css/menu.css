@@ -51,11 +51,28 @@ a.ui-menu__item { cursor: pointer; }
 .ui-menu-root { display: contents; anchor-scope: --ui-menu, --ui-submenu; }
 .ui-menu-root > :first-child { anchor-name: --ui-menu; }
 .ui-menu-root .ui-menu { position: fixed; inset: auto; margin: 0; border: 0; }
-.ui-menu-root > .ui-menu { position-anchor: --ui-menu; position-area: bottom span-right; margin-block: 4px; position-try-fallbacks: flip-block, flip-inline, --ui-menu-tall; }
-.ui-menu-root > .ui-menu[data-align="end"] { position-area: bottom span-left; }
+/* Below its button, or above it when only that fits, and always 8px inside the window. */
+.ui-menu-root > .ui-menu {
+  --menu-gap: 4px;
+  position-anchor: --ui-menu; position-area: bottom span-all; left: anchor(left); right: 8px; justify-self: start; margin-block: var(--menu-gap);
+  position-try-fallbacks: --ui-menu-start, flip-block, flip-block --ui-menu-start, --ui-menu-tall, --ui-menu-start-tall, flip-block --ui-menu-tall, flip-block --ui-menu-start-tall;
+}
+.ui-menu-root > .ui-menu[data-align="end"] {
+  left: 8px; right: anchor(right); justify-self: end;
+  position-try-fallbacks: --ui-menu-end, flip-block, flip-block --ui-menu-end, --ui-menu-tall, --ui-menu-end-tall, flip-block --ui-menu-tall, flip-block --ui-menu-end-tall;
+}
 .ui-menu-root > .ui-menu:not(:popover-open) { display: none; }
-@position-try --ui-menu-tall { max-height: calc(100% - 12px); }
-.ui-menu-root .ui-menu__item + .ui-menu { display: none; position-anchor: --ui-submenu; top: calc(anchor(top) - 2px); left: calc(anchor(right) + 4px); position-try-fallbacks: flip-inline; }
+@position-try --ui-menu-start { left: 8px; justify-self: end; }
+@position-try --ui-menu-end { right: 8px; justify-self: start; }
+/* Taller than either side: it scrolls. The least height keeps it off the smaller side. */
+@position-try --ui-menu-tall { min-height: calc(50vh - 40px); max-height: calc(100% - var(--menu-gap) - 8px); }
+@position-try --ui-menu-start-tall { left: 8px; justify-self: end; min-height: calc(50vh - 40px); max-height: calc(100% - var(--menu-gap) - 8px); }
+@position-try --ui-menu-end-tall { right: 8px; justify-self: start; min-height: calc(50vh - 40px); max-height: calc(100% - var(--menu-gap) - 8px); }
+.ui-menu-root .ui-menu__item + .ui-menu {
+  display: none; position-anchor: --ui-submenu; top: calc(anchor(top) - 2px); left: calc(anchor(right) + 4px);
+  position-try-fallbacks: --ui-submenu-up, flip-inline, flip-inline --ui-submenu-up;
+}
+@position-try --ui-submenu-up { top: auto; bottom: 8px; }
 .ui-menu-root .ui-menu__item[aria-expanded="true"] { anchor-name: --ui-submenu; }
 .ui-menu-root .ui-menu__item[aria-expanded="true"] + .ui-menu { display: flex; }
 .ui-menu-root:not([data-live]) .ui-menu__item:has(+ .ui-menu):is(:hover, :focus, :has(+ .ui-menu:is(:hover, :focus-within))) { anchor-name: --ui-submenu; }
@@ -66,4 +83,4 @@ html:has(.ui-menu[data-modal]:popover-open) { overflow: hidden; }
 html:has(.ui-menu[data-modal]:popover-open) body { pointer-events: none; }
 .ui-menu[popover] { pointer-events: auto; }
 .ui-menu__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-primary); }
-.ui-menu-root > .ui-account-menu[popover] { inset: auto; margin-block: 10px; }
+.ui-menu-root > .ui-account-menu[popover] { --menu-gap: 10px; inset: auto anchor(right) auto 8px; margin: var(--menu-gap) 0; }

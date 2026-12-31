@@ -24,6 +24,7 @@
 .ui-dialog__body:last-child { padding-bottom: 16px; }
 
 /* <dialog class="ui-dialog"> without React */
+dialog.ui-dialog { max-width: none; }
 dialog.ui-dialog:not([open]) { display: none; }
 dialog.ui-dialog::backdrop { background: #00000099; }
 

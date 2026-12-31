@@ -536,13 +536,21 @@ a:is(.ui-button, .ui-icon-button)[aria-disabled="true"] { pointer-events: none; 
    After 600ms under the mouse; at once from the keyboard, or within 300ms of another one. */
 @property --ui-tip-wait { syntax: "<time>"; inherits: true; initial-value: 600ms; }
 @property --ui-tip-delay { syntax: "<time>"; inherits: true; initial-value: 600ms; }
-@property --ui-tip-used { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --ui-tip-hovered { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --ui-tip-focused { syntax: "<integer>"; inherits: true; initial-value: 0; }
 body { transition: --ui-tip-wait 0s 300ms; }
 body:has(.ui-tip:hover) { --ui-tip-wait: 0ms; transition-delay: 600ms; }
-/* The long delays hold a value for as long as the pointer or focus stays. */
-.ui-tip { display: contents; anchor-scope: --ui-tip; --ui-tip-delay: var(--ui-tip-wait); --ui-tip-used: 0; }
-.ui-tip:is(:hover, :focus-within) { transition: --ui-tip-delay 0s 1000000s, --ui-tip-used 0s 1000000s; }
-.ui-tip:is(:active, :has([aria-expanded="true"])) { --ui-tip-used: 1; transition: --ui-tip-delay 0s 1000000s; }
+/* Pressing the control uses its tooltip up, until the pointer or the focus comes back. A long delay holds
+   a value for as long as it stays. Only a property missing from the list is let go again. */
+.ui-tip { display: contents; anchor-scope: --ui-tip; --ui-tip-delay: var(--ui-tip-wait); --ui-tip-hovered: 0; --ui-tip-focused: 0; transition: none; }
+.ui-tip:hover { transition: --ui-tip-delay 0s 1000000s, --ui-tip-hovered 0s 1000000s; }
+.ui-tip:has(:focus-visible) { transition: --ui-tip-focused 0s 1000000s; }
+.ui-tip:hover:has(:focus-visible) { transition: --ui-tip-delay 0s 1000000s, --ui-tip-hovered 0s 1000000s, --ui-tip-focused 0s 1000000s; }
+/* An open menu takes the pointer away from its button. Getting it back is no new hover. */
+.ui-tip:has(> .ui-menu-root :focus-visible) { transition: --ui-tip-delay 0s 1000000s, --ui-tip-hovered 0s 1000000s, --ui-tip-focused 0s 1000000s; }
+/* One at a time: the one under the mouse takes over from the one with the focus. */
+body:has(.ui-tip:hover) .ui-tip:has(:focus-visible):not(:hover) { --ui-tip-focused: 1; transition: --ui-tip-focused 0s var(--ui-tip-wait); }
+.ui-tip.ui-tip:is(:active, [data-dismissed], :has([aria-expanded="true"])) { --ui-tip-hovered: 1; --ui-tip-focused: 1; transition: --ui-tip-delay 0s 1000000s; }
 .ui-tip > :not(.ui-tooltip, .ui-menu-root) { anchor-name: --ui-tip; }
 .ui-tip > .ui-menu-root > :first-child { anchor-name: --ui-tip, --ui-menu; }
 .ui-tip > .ui-tooltip {
@@ -552,9 +560,11 @@ body:has(.ui-tip:hover) { --ui-tip-wait: 0ms; transition-delay: 600ms; }
 }
 .ui-tip > .ui-tooltip[data-side="bottom"] { inset: calc(anchor(bottom) + 4px) 8px 8px; align-self: start; transform-origin: top; }
 .ui-tip:is(:hover, :has(:focus-visible)) > .ui-tooltip {
-  visibility: visible; opacity: calc(1 - var(--ui-tip-used)); transition: none; animation: ui-tooltip-in 120ms ease-out var(--ui-tip-delay) backwards;
+  visibility: visible; transition: opacity 80ms ease-in; animation: ui-tooltip-in 120ms ease-out backwards;
 }
-.ui-tip:has(:focus-visible) > .ui-tooltip { animation-delay: 0s; }
+.ui-tip:has(:focus-visible) > .ui-tooltip { opacity: calc(1 - var(--ui-tip-focused)); }
+.ui-tip:hover > .ui-tooltip { opacity: calc(1 - var(--ui-tip-hovered)); animation-delay: var(--ui-tip-delay); }
+.ui-tip:hover:has(:focus-visible) > .ui-tooltip { opacity: calc(1 - var(--ui-tip-hovered) * var(--ui-tip-focused)); animation-delay: 0s; }
 @media (prefers-reduced-motion: reduce) {
   .ui-tip > .ui-tooltip { transition: none; }
   .ui-tip:is(:hover, :has(:focus-visible)) > .ui-tooltip { animation-duration: 1ms; }
@@ -613,11 +623,28 @@ a.ui-menu__item { cursor: pointer; }
 .ui-menu-root { display: contents; anchor-scope: --ui-menu, --ui-submenu; }
 .ui-menu-root > :first-child { anchor-name: --ui-menu; }
 .ui-menu-root .ui-menu { position: fixed; inset: auto; margin: 0; border: 0; }
-.ui-menu-root > .ui-menu { position-anchor: --ui-menu; position-area: bottom span-right; margin-block: 4px; position-try-fallbacks: flip-block, flip-inline, --ui-menu-tall; }
-.ui-menu-root > .ui-menu[data-align="end"] { position-area: bottom span-left; }
+/* Below its button, or above it when only that fits, and always 8px inside the window. */
+.ui-menu-root > .ui-menu {
+  --menu-gap: 4px;
+  position-anchor: --ui-menu; position-area: bottom span-all; left: anchor(left); right: 8px; justify-self: start; margin-block: var(--menu-gap);
+  position-try-fallbacks: --ui-menu-start, flip-block, flip-block --ui-menu-start, --ui-menu-tall, --ui-menu-start-tall, flip-block --ui-menu-tall, flip-block --ui-menu-start-tall;
+}
+.ui-menu-root > .ui-menu[data-align="end"] {
+  left: 8px; right: anchor(right); justify-self: end;
+  position-try-fallbacks: --ui-menu-end, flip-block, flip-block --ui-menu-end, --ui-menu-tall, --ui-menu-end-tall, flip-block --ui-menu-tall, flip-block --ui-menu-end-tall;
+}
 .ui-menu-root > .ui-menu:not(:popover-open) { display: none; }
-@position-try --ui-menu-tall { max-height: calc(100% - 12px); }
-.ui-menu-root .ui-menu__item + .ui-menu { display: none; position-anchor: --ui-submenu; top: calc(anchor(top) - 2px); left: calc(anchor(right) + 4px); position-try-fallbacks: flip-inline; }
+@position-try --ui-menu-start { left: 8px; justify-self: end; }
+@position-try --ui-menu-end { right: 8px; justify-self: start; }
+/* Taller than either side: it scrolls. The least height keeps it off the smaller side. */
+@position-try --ui-menu-tall { min-height: calc(50vh - 40px); max-height: calc(100% - var(--menu-gap) - 8px); }
+@position-try --ui-menu-start-tall { left: 8px; justify-self: end; min-height: calc(50vh - 40px); max-height: calc(100% - var(--menu-gap) - 8px); }
+@position-try --ui-menu-end-tall { right: 8px; justify-self: start; min-height: calc(50vh - 40px); max-height: calc(100% - var(--menu-gap) - 8px); }
+.ui-menu-root .ui-menu__item + .ui-menu {
+  display: none; position-anchor: --ui-submenu; top: calc(anchor(top) - 2px); left: calc(anchor(right) + 4px);
+  position-try-fallbacks: --ui-submenu-up, flip-inline, flip-inline --ui-submenu-up;
+}
+@position-try --ui-submenu-up { top: auto; bottom: 8px; }
 .ui-menu-root .ui-menu__item[aria-expanded="true"] { anchor-name: --ui-submenu; }
 .ui-menu-root .ui-menu__item[aria-expanded="true"] + .ui-menu { display: flex; }
 .ui-menu-root:not([data-live]) .ui-menu__item:has(+ .ui-menu):is(:hover, :focus, :has(+ .ui-menu:is(:hover, :focus-within))) { anchor-name: --ui-submenu; }
@@ -628,7 +655,7 @@ html:has(.ui-menu[data-modal]:popover-open) { overflow: hidden; }
 html:has(.ui-menu[data-modal]:popover-open) body { pointer-events: none; }
 .ui-menu[popover] { pointer-events: auto; }
 .ui-menu__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-primary); }
-.ui-menu-root > .ui-account-menu[popover] { inset: auto; margin-block: 10px; }
+.ui-menu-root > .ui-account-menu[popover] { --menu-gap: 10px; inset: auto anchor(right) auto 8px; margin: var(--menu-gap) 0; }
 
 .ui-field, .ui-input { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision; }
 .ui-field { display: grid; gap: 6px; min-width: 0; font-family: var(--ui-font-sans); }
@@ -754,6 +781,7 @@ html:has(.ui-menu[data-modal]:popover-open) body { pointer-events: none; }
 .ui-dialog__body:last-child { padding-bottom: 16px; }
 
 /* <dialog class="ui-dialog"> without React */
+dialog.ui-dialog { max-width: none; }
 dialog.ui-dialog:not([open]) { display: none; }
 dialog.ui-dialog::backdrop { background: #00000099; }
 
@@ -1012,6 +1040,11 @@ dialog.ui-sheet:not([open])::backdrop {
 
 .ui-sheet-root {
   display: contents;
+}
+
+/* A drawer or dialog starts at its title, which is no control. */
+:is(.ui-sheet__title, .ui-dialog__title, .ui-account-menu__head):focus {
+  outline: none;
 }
 
 /* The bar and the account cluster share one 40px row. --ui-header-top alone
@@ -1431,7 +1464,6 @@ img.ui-avatar[data-initials]::after {
   inset: 0;
   display: grid;
   place-items: center;
-  border-radius: 50%;
   background: var(--ui-muted);
 }
 
