@@ -4,7 +4,7 @@
 
 | Package | Description | Install |
 | --- | --- | --- |
-| [UI](ui) | Shared look for websites | `blood pkg add github:abran-labs/packages@ui-v0.0.1 --path ui --name abran.ui` |
+| [UI](ui) | Shared look for websites | `blood pkg add github:abran-labs/packages@ui-v0.0.2 --path ui --name abran.ui` |
 
 ## For AI agents
 
