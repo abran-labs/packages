@@ -76,6 +76,13 @@ pub struct MenuState {
     /// The row whose submenu opens if the pointer stays on it.
     pub waiting: Option<u64> = .None
     pub leaving: bool = false
+    /// Where the pointer left the row of the open submenu, and for a moment the submenu's place.
+    pub exit_x: f32 = 0.0
+    pub exit_y: f32 = 0.0
+    pub exits: u64 = 0
+    pub reach: Option<web.Rect> = .None
+    pub last_x: f32 = 0.0
+    pub rightward: bool = true
     /// The press that opened the menu still has a click to come.
     pub pressed: bool = false
     pub typed: str = ""
@@ -87,8 +94,11 @@ pub enum MenuMsg {
     Click
     OpenByKey
     Toggled(bool)
-    Over(u64)
-    Out
+    /// The pointer moves on a row, at x and y.
+    Over(u64, f32, f32)
+    Out(f32, f32)
+    SubAt(Option<web.Rect>)
+    ReachOver
     IntoSub
     OpenSub
     CloseSub
@@ -157,6 +167,30 @@ pub fn menu_find(rows: [MenuRow], hot: Option<u64>, typed: str) -> Option<u64> {
         if std.text.ascii_lower_str(rows[row].label).starts_with(search) { return if hot == .Some(row) { .None } else { .Some(row) } }
     }
     .None
+}
+
+/// Whether x and y lie on the way from the exit point to the near edge of the submenu `sub`.
+pub fn on_the_way(exit_x: f32, exit_y: f32, sub: web.Rect, x: f32, y: f32) -> bool {
+    let right = sub.left + sub.width / 2.0 > exit_x
+    let from = if right { exit_x - 5.0 } else { exit_x + 5.0 }
+    let near = if right { sub.left } else { sub.left + sub.width }
+    if near == from { return false }
+    let part = (x - from) / (near - from)
+    if part < 0.0 || part > 1.0 { return false }
+    let top = exit_y + (sub.top - exit_y) * part
+    let bottom = exit_y + (sub.top + sub.height - exit_y) * part
+    y >= top && y <= bottom
+}
+
+priv fn moved(mut s: MenuState, x: f32) {
+    if x != s.last_x { s.rightward = x > s.last_x }
+    s.last_x = x
+}
+
+/// The rows between a submenu's row and the submenu don't react while the pointer crosses them.
+priv fn heads_for_sub(s: MenuState, x: f32, y: f32) -> bool {
+    let .Some(sub) = s.reach else { return false }
+    s.rightward == (sub.left + sub.width / 2.0 > s.exit_x) && on_the_way(s.exit_x, s.exit_y, sub, x, y)
 }
 
 priv fn menu_draw(s: MenuState, mut v: web.View<MenuMsg>) {
@@ -249,8 +283,8 @@ priv fn menu_row(s: MenuState, i: u64, mut v: web.View<MenuMsg>) {
         }
         if s.hot == .Some(i) || (s.sub == .Some(i) && in_sub(s, i)) { v.attr("data-highlighted", "") }
         if !row.disabled {
-            v.on(web.POINTER_MOVE) { e => if e.kind is .Mouse { .Some(MenuMsg.Over(i)) } else { .None } }
-            v.on(web.POINTER_LEAVE) { e => if e.kind is .Mouse { .Some(MenuMsg.Out) } else { .None } }
+            v.on(web.POINTER_MOVE) { e => if e.kind is .Mouse { .Some(MenuMsg.Over(i, e.x, e.y)) } else { .None } }
+            v.on(web.POINTER_LEAVE) { e => if e.kind is .Mouse { .Some(MenuMsg.Out(e.x, e.y)) } else { .None } }
             v.on_click(.Choose(i))
         }
         if !row.theme.is_empty() { v.span(class: "ui-menu__dot") { v => v.attr("data-ui-theme", row.theme) } }
@@ -326,6 +360,7 @@ priv fn menu_closed(mut s: MenuState, back: bool, mut c: web.Cmds<MenuMsg>) {
     s.sub = .None
     s.waiting = .None
     s.leaving = false
+    s.reach = .None
     s.typed = ""
     if back { c.focus_target(.Select("[popovertarget]")) }
 }
@@ -339,6 +374,7 @@ priv fn open_sub(mut s: MenuState, i: u64, by_key: bool, mut c: web.Cmds<MenuMsg
     s.sub = .Some(i)
     s.waiting = .None
     s.leaving = false
+    s.reach = .None
     let inside = inside_of(s.m.rows, i)
     // The rows appear with the next draw, so only then can one take the focus.
     if by_key && !inside.is_empty() { go_to(mut s, .Some(inside[0]), mut c) }
@@ -373,14 +409,28 @@ priv fn menu_on(mut s: MenuState, move msg: MenuMsg, mut c: web.Cmds<MenuMsg>) {
         .Click => if s.pressed { s.pressed = false; c.prevent_default() },
         .OpenByKey => { c.prevent_default(); menu_open(mut s, true, mut c) },
         .Toggled(open) => if open && !s.open { s.open = true; go_to(mut s, .None, mut c) } else if !open && s.open { let modal = s.m.user is .None; menu_closed(mut s, modal, mut c) },
-        .Over(i) => {
+        .Over(i, x, y) => {
+            moved(mut s, x)
+            if heads_for_sub(s, x, y) { c.skip_draw(); return }
             if s.hot == .Some(i) && !s.leaving { c.skip_draw(); return }
             go_to(mut s, .Some(i), mut c)
             s.leaving = false
             s.waiting = if s.m.rows[i].kind is .Sub && s.sub != .Some(i) { .Some(i) } else { .None }
             if s.sub is .Some(sub) && sub != i && !inside_of(s.m.rows, sub).contains(i) { s.leaving = true }
         },
-        .Out => { s.waiting = .None; if s.hot is .Some(_) { go_to(mut s, .None, mut c) } },
+        .SubAt(rect) => s.reach = rect,
+        .ReachOver => s.reach = .None,
+        .Out(x, y) => {
+            moved(mut s, x)
+            if s.sub is .Some(_) && s.hot == s.sub {
+                s.exit_x = x
+                s.exit_y = y
+                s.exits += 1
+                c.measure("sub", .Select(".ui-menu__item[aria-expanded=\"true\"] + .ui-menu"))
+            }
+            s.waiting = .None
+            if s.hot is .Some(_) { go_to(mut s, .None, mut c) }
+        },
         .IntoSub => s.leaving = false,
         .OpenSub => if s.waiting is .Some(i) { open_sub(mut s, i, false, mut c) },
         .CloseSub => { s.sub = .None; s.leaving = false },
@@ -437,6 +487,8 @@ priv fn type_ahead(mut s: MenuState, key: str, mut c: web.Cmds<MenuMsg>) {
 
 priv fn menu_listen(s: MenuState, mut sub: web.Subs<MenuMsg>) {
     if s.waiting is .Some(i) { sub.after("open$i", std.time.millis(100), .OpenSub) }
+    sub.measured("sub") { rect => .SubAt(rect) }
+    if s.reach is .Some(_) { sub.after("reach${s.exits}", std.time.millis(300), .ReachOver) }
     if s.leaving { sub.after("close", std.time.millis(150), .CloseSub) }
     if !s.typed.is_empty() { sub.after("typed${s.typed.len()}", std.time.millis(1000), .ForgetTyped) }
     if s.m.themes { sub.broadcast(THEME_TOPIC) { move name => .ThemeIs(move name) } } else { sub.broadcast(menu_topic(s.m.id)) { move said => .Said(move said) } }

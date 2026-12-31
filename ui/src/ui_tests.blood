@@ -64,3 +64,13 @@ test "typing finds a row, and the same letter again finds the next" {
     assert menu_find(rows, .Some(2), "ST") == .Some(6)
     assert menu_find(rows, .Some(0), "d") == .None
 }
+
+test "the way to a submenu is the wedge from where the pointer left its row" {
+    let right = web.Rect { left: 300.0, top: 100.0, width: 160.0, height: 60.0 }
+    assert on_the_way(200.0, 120.0, right, 260.0, 135.0)
+    assert !on_the_way(200.0, 120.0, right, 210.0, 145.0)
+    assert !on_the_way(200.0, 120.0, right, 180.0, 120.0)
+    let left = web.Rect { left: 0.0, top: 100.0, width: 160.0, height: 60.0 }
+    assert on_the_way(260.0, 120.0, left, 200.0, 135.0)
+    assert !on_the_way(260.0, 120.0, left, 280.0, 120.0)
+}
