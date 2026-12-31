@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-ui-theme="aurora" data-session="user" style="background-color: #0f1013">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f1013" />
+    <title>Without React</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/ui/fonts.css" />
+    <link rel="stylesheet" href="/ui/styles.css" />
+    <link rel="stylesheet" href="/gallery.css" />
+    <script src="/ui/browser.js" defer></script>
+  </head>
+  <body>
+    <canvas class="ui-stars" aria-hidden="true"></canvas>
+    <div class="g-page">
+      <header class="ui-header">
+        <div class="ui-header__row">
+          <nav class="ui-nav" aria-label="Primary">
+            <div class="ui-nav__row">
+              <span class="ui-nav__entry"><a class="ui-nav__item" href="/"><span class="ui-nav__label">Themes</span></a></span>
+              <span class="ui-nav__entry"><span class="ui-nav__separator" aria-hidden="true">|</span><a class="ui-nav__item" href="/plain/" aria-current="page"><span class="ui-nav__label">Without React</span></a></span>
+              <span class="ui-nav__entry"><span class="ui-nav__separator" aria-hidden="true">|</span><a class="ui-nav__item" href="/shell/"><span class="ui-nav__label">Shell</span></a></span>
+            </div>
+          </nav>
+        </div>
+        <div class="ui-header__account">
+          <div class="ui-account ui-desktop-only">
+            <button class="ui-account-trigger" popovertarget="account" aria-label="Open account menu for Suna">
+              <img class="ui-avatar" src="/avatar.svg" alt="" width="40" height="40" />
+              <span class="ui-account-trigger__badge">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6" /></svg>
+              </span>
+            </button>
+            <div class="ui-menu ui-account-menu" id="account" popover>
+              <div class="ui-account-menu__head">
+                <img class="ui-avatar" src="/avatar.svg" alt="" width="40" height="40" />
+                <div class="ui-account-menu__who">
+                  <p class="ui-account-menu__name">Suna</p>
+                  <p class="ui-account-menu__username">@SunaRBX</p>
+                </div>
+              </div>
+              <div class="ui-account-menu__rows">
+                <a class="ui-account-menu__row" href="#admin">Admin</a>
+                <a class="ui-account-menu__row" href="#logout">Log out</a>
+              </div>
+            </div>
+          </div>
+          <div class="ui-phone-only">
+            <button class="ui-sheet-trigger" data-ui-open="menu" aria-label="Open menu">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+      <dialog class="ui-sheet" id="menu" aria-labelledby="menu-title">
+        <div class="ui-sheet__head"><h2 class="ui-sheet__title" id="menu-title">Menu</h2></div>
+        <nav class="ui-sheet__list" aria-label="Primary">
+          <a class="ui-sheet__link" href="/">Themes</a>
+          <a class="ui-sheet__link" href="/plain/" aria-current="page">Without React</a>
+          <a class="ui-sheet__link" href="/shell/">Shell</a>
+        </nav>
+        <button class="ui-sheet__close" data-ui-close aria-label="Close menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </dialog>
+      <main class="g-main">
+        <div class="g-intro">
+          <div>
+            <h1 class="ui-wordmark">Without React</h1>
+            <p>This page is HTML, one stylesheet and one script.</p>
+          </div>
+        </div>
+        <div class="ui-panel g-stage">
+          <button class="ui-button" data-variant="accent" data-size="large">Accent</button>
+          <button class="ui-button" data-size="large" data-tooltip="A tooltip from the same script">Hover me</button>
+          <a class="ui-link" href="/shell/">See the shell</a>
+        </div>
+      </main>
+      <footer class="ui-footer">
+        <div class="ui-footer__rule"></div>
+        <div class="ui-footer__grid">
+          <div class="ui-footer__text">
+            <p>© 2026 Abran Labs</p>
+            <p>MIT licensed</p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
