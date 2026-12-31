@@ -246,3 +246,7 @@ dialog.ui-sheet:not([open])::backdrop {
     transition: none;
   }
 }
+
+.ui-sheet-root {
+  display: contents;
+}

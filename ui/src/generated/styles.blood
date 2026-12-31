@@ -628,6 +628,7 @@ html:has(.ui-menu[data-modal]:popover-open) { overflow: hidden; }
 html:has(.ui-menu[data-modal]:popover-open) body { pointer-events: none; }
 .ui-menu[popover] { pointer-events: auto; }
 .ui-menu__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-primary); }
+.ui-menu-root > .ui-account-menu[popover] { inset: auto; margin-block: 10px; }
 
 .ui-field, .ui-input { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision; }
 .ui-field { display: grid; gap: 6px; min-width: 0; font-family: var(--ui-font-sans); }
@@ -1007,6 +1008,10 @@ dialog.ui-sheet:not([open])::backdrop {
     animation: none;
     transition: none;
   }
+}
+
+.ui-sheet-root {
+  display: contents;
 }
 
 /* The bar and the account cluster share one 40px row. --ui-header-top alone
