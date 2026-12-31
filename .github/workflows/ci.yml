@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -14,19 +14,34 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BLOOD_VERSION: "0.0.28"
+      BLOOD_SHA256: "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b"
+      BLOOD_TOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.5.0
-      - run: bun install --frozen-lockfile
-      - run: bun run check
-      - run: bun run test
-      - run: bun run build
-      - name: Build the UI gallery
-        working-directory: ui
-        run: bun run gallery
+      - name: Install Clang and lld
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang lld
+          echo "BLOOD_CC=$(command -v clang)" >> "$GITHUB_ENV"
+      - name: Install Blood
+        run: |
+          archive="$RUNNER_TEMP/blood.tar.gz"
+          curl -fsSL --proto '=https' --retry 3 -o "$archive" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  $archive" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - run: blood check
+      - run: blood lint
+      - run: blood test
+      - name: Build the UI demo
+        run: |
+          mkdir -p target
+          blood build abran.ui.gallery.bw_call -o target/gallery.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
+          blood run abran.ui.gallery.main
