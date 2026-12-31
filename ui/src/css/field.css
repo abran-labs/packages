@@ -1,3 +1,4 @@
+.ui-field, .ui-input { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision; }
 .ui-field { display: grid; gap: 6px; min-width: 0; font-family: var(--ui-font-sans); }
 .ui-field__label { width: fit-content; color: var(--ui-foreground); font-size: 13px; font-weight: 530; line-height: 20px; letter-spacing: -0.04px; }
 .ui-field__hint, .ui-field__error { margin: 0; color: var(--ui-muted-foreground); font-size: 12px; font-weight: 440; line-height: 16px; }
@@ -15,7 +16,7 @@
 .ui-input > :is(input, textarea) {
   display: block; flex: 1; box-sizing: border-box; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0 8px;
   border: 0; border-radius: inherit; appearance: none; background: transparent; outline: none; box-shadow: none;
-  color: var(--ui-foreground); font: 440 13px/16px var(--ui-font-sans); letter-spacing: -0.04px;
+  color: var(--ui-foreground); font: 440 13px/16px var(--ui-font-sans); letter-spacing: -0.04px; text-rendering: inherit;
 }
 .ui-input > :is(input, textarea)::placeholder { color: var(--ui-faint-foreground); opacity: 1; }
 .ui-input > input[type="search"]::-webkit-search-cancel-button { display: none; }

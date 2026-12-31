@@ -86,6 +86,11 @@
   color: var(--ui-primary-foreground); box-shadow: var(--ui-elevation-contrast);
 }
 
+/* Without relative colours: a flat fill that keeps its colour in every state. */
+@supports not (color: oklch(from red l c h)) {
+  :is(.ui-button, .ui-icon-button)[data-variant="accent"] { --btn-fill: var(--ui-primary); --btn-rest: none; --btn-hover: none; --btn-press: none; }
+}
+
 .ui-button[data-variant="loading"] {
   --btn-fill: var(--ui-layer-2); --btn-hover: none; --btn-press: none; box-shadow: inset 0 0 0 0.5px var(--ui-hairline-muted); cursor: default; pointer-events: none;
 }
