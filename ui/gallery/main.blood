@@ -7,7 +7,7 @@ priv const THEME: abran.ui.Theme = .Blood
 
 priv fn footer_content() -> abran.ui.Footer {
     abran.ui.Footer {
-        copyright: "© 2026 Abran Labs",
+        copyright: "© 2026 AbranLabs",
         note: "MIT licensed",
         note_href: "https://opensource.org/license/mit",
         links: [abran.ui.Link.new("Blood", "https://blood-lang.org")],

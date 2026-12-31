@@ -108,7 +108,7 @@ export function App({ path }: { path: Path }) {
           <Body />
         </main>
         <Footer
-          copyright="© 2026 Abran Labs"
+          copyright="© 2026 AbranLabs"
           note={{ label: "MIT licensed", href: "https://opensource.org/license/mit" }}
           links={[{ label: "Without React", href: "/plain/" }]}
           socials={socials}

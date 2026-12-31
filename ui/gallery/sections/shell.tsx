@@ -58,7 +58,7 @@ export default function Shell() {
       </Example>
       <Example title="Avatar" note="Initials take over when there is no picture or it fails to load.">
         <Avatar name={user.name} src={user.avatarUrl} />
-        <Avatar name="Abran Labs" />
+        <Avatar name="AbranLabs" />
         <Avatar name="Missing Picture" src="/missing.png" />
       </Example>
       <section className="g-section">
