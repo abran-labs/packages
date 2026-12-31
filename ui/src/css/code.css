@@ -1,0 +1,45 @@
+.ui-code {
+  /* For Shiki's css-variables theme */
+  --shiki-foreground: var(--ui-foreground);
+  --shiki-token-keyword: var(--ui-primary-text);
+  --shiki-token-function: #fab283;
+  --shiki-token-string: #7fd88f;
+  --shiki-token-string-expression: #7fd88f;
+  --shiki-token-constant: #56b6c2;
+  --shiki-token-link: #56b6c2;
+  --shiki-token-comment: var(--ui-muted-foreground);
+  --shiki-token-parameter: var(--ui-foreground);
+  --shiki-token-punctuation: var(--ui-foreground);
+  min-width: 0; margin: 0; border: 1px solid var(--ui-border); color: var(--ui-foreground);
+}
+.ui-code__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box; height: 40px;
+  padding: 0 6px 0 16px; border-bottom: 1px solid var(--ui-border); color: var(--ui-muted-foreground); font: 400 12px/1 var(--ui-font-mono);
+}
+.ui-code__label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.ui-code[data-kind="terminal"] .ui-code__label::before {
+  content: ""; flex-shrink: 0; width: 16px; height: 16px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='miter' stroke-linecap='square'%3E%3Cpath d='M1.75 2.75h12.5v10.5h-12.5z'/%3E%3Cpath d='M4.75 6l2 2l-2 2'/%3E%3Cpath d='M8.75 10.25h2.5'/%3E%3C/svg%3E") 50% / contain no-repeat;
+}
+.ui-code pre { margin: 0; padding: 16px; overflow-x: auto; border: 0; border-radius: 0; background: none; color: inherit; font: 400 13px/1.6 var(--ui-font-mono); white-space: pre; tab-size: 2; }
+.ui-code pre code { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.ui-code pre:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: -2px; }
+
+/* The labels share one cell, so the button keeps its width. */
+.ui-code__copy {
+  display: inline-flex; flex-shrink: 0; align-items: center; height: 39px; margin: 0 -6px 0 0; padding: 0 12px;
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer; user-select: none; transition: color 150ms ease;
+}
+.ui-code__copy > span { display: grid; justify-items: end; }
+.ui-code__copy > span > span { grid-area: 1 / 1; visibility: hidden; }
+.ui-code__copy:not([data-state="copied"], [data-state="failed"]) [data-label="idle"],
+.ui-code__copy[data-state="copied"] [data-label="copied"],
+.ui-code__copy[data-state="failed"] [data-label="failed"] { visibility: visible; }
+.ui-code__copy[data-state="copied"] { color: var(--ui-foreground); }
+.ui-code__copy[data-state="failed"] { color: var(--ui-danger-text); }
+@media (hover: hover) { .ui-code__copy:not([data-state="failed"]):hover { color: var(--ui-foreground); } }
+.ui-code__copy:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: -2px; }
+
+.ui-code-inline { padding: 0.1em 0.35em; border: 1px solid var(--ui-border); color: var(--ui-foreground); font: 400 0.92em var(--ui-font-mono); }
+
+@media (prefers-reduced-motion: reduce) { .ui-code__copy { transition: none; } }

@@ -1,0 +1,104 @@
+/* Paint is shared with .ui-icon-button; icon-button.css only adds its shape.
+   Each variant sets what is painted over --btn-fill at rest, on hover and when pressed. */
+.ui-button, .ui-icon-button {
+  --btn-fill: var(--ui-control-fill);
+  --btn-rest: none;
+  --btn-hover: linear-gradient(var(--ui-hover), var(--ui-hover)), linear-gradient(var(--ui-control-fill), var(--ui-control-fill));
+  --btn-press: linear-gradient(var(--ui-pressed), var(--ui-pressed)), linear-gradient(var(--ui-control-fill), var(--ui-control-fill));
+  position: relative; display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center;
+  box-sizing: border-box; margin: 0; border: 0; appearance: none;
+  color: var(--ui-foreground); text-decoration: none; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision;
+  user-select: none; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent;
+  background-color: var(--btn-fill); background-image: var(--btn-rest); box-shadow: var(--ui-elevation-button);
+}
+.ui-button {
+  gap: 6px; height: 28px; padding: 0 11px; border-radius: var(--ui-radius-control);
+  font: 530 13px/20px var(--ui-font-sans); letter-spacing: -0.04px; font-variant-numeric: tabular-nums;
+  text-transform: none; white-space: nowrap;
+}
+:is(.ui-button, .ui-icon-button) > * { pointer-events: none; }
+:is(.ui-button, .ui-icon-button) svg { flex-shrink: 0; width: 16px; height: 16px; }
+.ui-button[data-size="small"] { height: 24px; padding: 0 9px; border-radius: var(--ui-radius-control-small); }
+.ui-button[data-size="large"] { height: 32px; padding: 0 15px; }
+
+/* A ghost button at its container's edge: its label lies on the edge. */
+.ui-button[data-flush="start"] { margin-inline-start: -11px; }
+.ui-button[data-flush="end"] { margin-inline-end: -11px; }
+.ui-button[data-size="small"][data-flush="start"] { margin-inline-start: -9px; }
+.ui-button[data-size="small"][data-flush="end"] { margin-inline-end: -9px; }
+.ui-button[data-size="large"][data-flush="start"] { margin-inline-start: -15px; }
+.ui-button[data-size="large"][data-flush="end"] { margin-inline-end: -15px; }
+
+@media (hover: hover) {
+  :is(.ui-button, .ui-icon-button):hover:not(:disabled, [aria-disabled="true"]) { background-image: var(--btn-hover); }
+}
+:is(.ui-button, .ui-icon-button):is(:active, [data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { background-image: var(--btn-press); }
+:is(.ui-button, .ui-icon-button):focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2px; }
+
+.ui-button[data-variant="warning"] { color: var(--ui-warning-text); }
+
+:is(.ui-button, .ui-icon-button):is([data-variant="outline"], [data-variant^="ghost"]) {
+  --btn-fill: transparent;
+  --btn-hover: linear-gradient(var(--ui-hover), var(--ui-hover));
+  --btn-press: linear-gradient(var(--ui-pressed), var(--ui-pressed));
+  box-shadow: none;
+}
+:is(.ui-button, .ui-icon-button)[data-variant="outline"] { box-shadow: inset 0 0 0 1px var(--ui-hairline-muted); }
+.ui-button[data-variant="ghost-muted"] { color: var(--ui-muted-foreground); font-weight: 440; }
+.ui-button[data-variant="ghost-faint"] { color: var(--ui-faint-foreground); }
+/* A little brighter over the hover fill, to stay readable on menus and dialogs too. */
+@media (hover: hover) {
+  .ui-button:is([data-variant="ghost-muted"], [data-variant="ghost-faint"]):hover:not(:disabled, [aria-disabled="true"]) { color: color-mix(in oklab, var(--ui-muted-foreground), var(--ui-foreground) 35%); }
+}
+.ui-button:is([data-variant="ghost-muted"], [data-variant="ghost-faint"]):is(:active, [data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: color-mix(in oklab, var(--ui-muted-foreground), var(--ui-foreground) 35%); }
+.ui-button[data-variant="ghost-muted"]:is([data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: var(--ui-foreground); }
+
+/* Danger stays a grey button with a red label, so a red theme's solid accent button can't be taken for it.
+   Hover adds OpenCode Desktop's dark red tint. */
+.ui-button:is([data-variant="danger"], [data-variant="ghost-danger"]) {
+  --btn-hover: linear-gradient(#461516, #461516); --btn-press: linear-gradient(#571a1b, #571a1b); color: var(--ui-danger-text);
+}
+
+/* contrast: OpenCode's light grey submit button */
+:is(.ui-button, .ui-icon-button)[data-variant="contrast"] {
+  --btn-fill: transparent;
+  --btn-rest: linear-gradient(#ffffff99, #ffffff00), linear-gradient(#dbdbdb, #dbdbdb);
+  --btn-hover: linear-gradient(#00000014, #00000014), var(--btn-rest);
+  --btn-press: linear-gradient(#00000029, #00000029), var(--btn-rest);
+  color: #161616; box-shadow: var(--ui-elevation-contrast);
+}
+
+/* accent: the same button in the theme's colour. Bevel and states move away from the text colour: lighter
+   under dark text, darker under light text. A fill too pale to lighten (L > 0.9) darkens as well. */
+:is(.ui-button, .ui-icon-button)[data-variant="accent"] {
+  --btn-lighten-top: oklch(from var(--ui-primary-foreground) 1 0 0 / calc(clamp(0, (0.6 - l) * 999, 1) * 0.2));
+  --btn-lighten-hover: oklch(from var(--ui-primary-foreground) 1 0 0 / calc(clamp(0, (0.6 - l) * 999, 1) * 0.12));
+  --btn-lighten-press: oklch(from var(--ui-primary-foreground) 1 0 0 / calc(clamp(0, (0.6 - l) * 999, 1) * 0.24));
+  --btn-darken-bottom: oklch(from var(--ui-primary-foreground) 0 0 0 / calc(clamp(0, (l - 0.6) * 999, 1) * 0.16));
+  --btn-darken-hover: oklch(from var(--ui-primary-foreground) 0 0 0 / calc(clamp(0, (l - 0.6) * 999, 1) * 0.1));
+  --btn-darken-press: oklch(from var(--ui-primary-foreground) 0 0 0 / calc(clamp(0, (l - 0.6) * 999, 1) * 0.2));
+  --btn-pale-hover: oklch(from var(--ui-primary) 0 0 0 / calc(clamp(0, (l - 0.9) * 999, 1) * 0.14));
+  --btn-pale-press: oklch(from var(--ui-primary) 0 0 0 / calc(clamp(0, (l - 0.9) * 999, 1) * 0.26));
+  --btn-fill: transparent;
+  --btn-rest: linear-gradient(var(--btn-lighten-top), #ffffff00), linear-gradient(#00000000, var(--btn-darken-bottom)), linear-gradient(var(--ui-primary), var(--ui-primary));
+  --btn-hover: linear-gradient(var(--btn-pale-hover), var(--btn-pale-hover)), linear-gradient(var(--btn-lighten-hover), var(--btn-lighten-hover)), linear-gradient(var(--btn-darken-hover), var(--btn-darken-hover)), var(--btn-rest);
+  --btn-press: linear-gradient(var(--btn-pale-press), var(--btn-pale-press)), linear-gradient(var(--btn-lighten-press), var(--btn-lighten-press)), linear-gradient(var(--btn-darken-press), var(--btn-darken-press)), var(--btn-rest);
+  color: var(--ui-primary-foreground); box-shadow: var(--ui-elevation-contrast);
+}
+
+.ui-button[data-variant="loading"] {
+  --btn-fill: var(--ui-layer-2); --btn-hover: none; --btn-press: none; box-shadow: inset 0 0 0 0.5px var(--ui-hairline-muted); cursor: default; pointer-events: none;
+}
+
+:is(.ui-button, .ui-icon-button):is(:disabled, [aria-disabled="true"]):not([data-variant="loading"]) { opacity: 0.5; cursor: not-allowed; }
+:is(.ui-button, .ui-icon-button)[data-variant="contrast"]:is(:disabled, [aria-disabled="true"]):not([data-variant="loading"]) { opacity: 0.4; }
+/* Flat instead of faded, so the label stays readable in every theme. */
+:is(.ui-button, .ui-icon-button)[data-variant="accent"]:is(:disabled, [aria-disabled="true"]):not([data-variant="loading"]) {
+  --btn-fill: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-background)); --btn-rest: none;
+  opacity: 1; color: var(--ui-muted-foreground); box-shadow: inset 0 0 0 1px var(--ui-hairline-muted);
+}
+/* A link has no disabled state of its own. */
+a:is(.ui-button, .ui-icon-button)[aria-disabled="true"] { pointer-events: none; }
+
+@media (pointer: coarse) { .ui-button { min-height: 36px; } }
+@media (forced-colors: active) { :is(.ui-button, .ui-icon-button) { border: 1px solid ButtonText; } }

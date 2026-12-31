@@ -1,0 +1,30 @@
+.ui-dialog-scrim { position: fixed; inset: 0; z-index: 50; background: var(--ui-scrim); }
+.ui-dialog {
+  --ui-faint-foreground: var(--ui-muted-foreground); /* faint is under 4.5:1 on this surface */
+  position: fixed; inset: 0; z-index: 50; box-sizing: border-box; display: flex; flex-direction: column;
+  width: min(calc(100vw - 32px), 480px); height: fit-content; max-height: calc(100dvh - 32px); margin: auto; padding: 0;
+  border: 0; border-radius: 12px; overflow: hidden; outline: none;
+  background: var(--ui-layer-1); box-shadow: var(--ui-elevation-overlay); color: var(--ui-foreground);
+  font: 440 13px/20px var(--ui-font-sans); letter-spacing: -0.04px; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision;
+}
+.ui-dialog[data-size="large"] { width: min(calc(100vw - 32px), 680px); max-height: min(calc(100dvh - 32px), 600px); }
+.ui-dialog[data-size="x-large"] { width: min(calc(100vw - 32px), 880px); max-height: min(calc(100dvh - 32px), 680px); }
+
+/* A form may wrap the body and foot. */
+.ui-dialog > form { display: contents; }
+
+.ui-dialog__head { display: flex; flex-shrink: 0; align-items: flex-start; gap: 16px; padding: 16px; }
+.ui-dialog__titles { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.ui-dialog__title { margin: 0; color: var(--ui-foreground); font-size: 15px; font-weight: 530; line-height: 20px; letter-spacing: -0.13px; }
+.ui-dialog__description { margin: 0; color: var(--ui-muted-foreground); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.ui-dialog__head > .ui-icon-button { margin: -2px -2px 0 0; color: var(--ui-muted-foreground); }
+.ui-dialog__body { flex: 1; min-height: 0; padding: 2px 16px; overflow: auto; overscroll-behavior: contain; }
+.ui-dialog__body:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: -2px; }
+.ui-dialog__foot { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 16px; }
+.ui-dialog__body:last-child { padding-bottom: 16px; }
+
+/* <dialog class="ui-dialog"> without React */
+dialog.ui-dialog:not([open]) { display: none; }
+dialog.ui-dialog::backdrop { background: #00000099; }
+
+@media (forced-colors: active) { .ui-dialog { border: 1px solid CanvasText; } }

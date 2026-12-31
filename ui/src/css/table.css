@@ -1,0 +1,16 @@
+/* <div class="ui-table-scroll" tabindex="0" role="region" aria-label="…"><table class="ui-table"> */
+.ui-table-scroll { max-width: 100%; overflow-x: auto; }
+.ui-table-scroll:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2px; }
+
+.ui-table { width: 100%; margin: 0; border-collapse: collapse; color: var(--ui-foreground); font-size: 13px; line-height: 1.6; }
+.ui-table :is(th, td) { padding: 12px; border: 1px solid var(--ui-border); text-align: start; vertical-align: top; }
+.ui-table th {
+  font: 400 12px/1.4 var(--ui-font-mono); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+  -webkit-text-stroke: 0.2px currentColor;
+}
+.ui-table td code { white-space: nowrap; }
+.ui-table [data-align="end"] { text-align: end; font-variant-numeric: tabular-nums; }
+
+/* In a panel the panel draws the outer edge. */
+.ui-panel > .ui-table-scroll > .ui-table { border-style: hidden; }
+.ui-panel > .ui-table-scroll:focus-visible { outline-offset: -2px; }
