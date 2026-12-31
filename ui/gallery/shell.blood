@@ -43,7 +43,8 @@ priv fn shell(path: str, wasm: str, mut v: web.View<()>) {
     example(mut v, "Avatar", "Initials take over when there is no picture or it fails to load.", "") { v =>
         abran.ui.avatar(mut v, member())
         abran.ui.avatar(mut v, abran.ui.User { name: "AbranLabs" })
-        abran.ui.avatar(mut v, abran.ui.User { name: "Missing Picture", avatar: "/missing.png" })
+        // It loads, so the console stays clean, but it is no picture.
+        abran.ui.avatar(mut v, abran.ui.User { name: "Missing Picture", avatar: "/robots.txt" })
     }
     v.section(class: "g-section") { v =>
         v.h2 { v => v.text("Footers") }

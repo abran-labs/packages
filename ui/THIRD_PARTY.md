@@ -40,7 +40,7 @@ The files in `assets/fonts`, published as `dist/fonts`, keep their own licences:
 
 ## Tabler Icons
 
-The outlines in `src/icon.blood` and `gallery/main.blood` come from Tabler Icons (https://github.com/tabler/tabler-icons).
+The outlines in `src/icon.blood`, `src/copy.blood`, `src/header.blood`, `gallery/main.blood` and `gallery/controls.blood` come from Tabler Icons (https://github.com/tabler/tabler-icons).
 
 ```
 MIT License

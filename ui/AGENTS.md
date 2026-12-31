@@ -22,10 +22,12 @@ blood run abran.ui.generate.main   # after any change in src/css, themes or asse
 blood check && blood lint && blood test
 mkdir -p target
 blood build abran.ui.gallery.bw_call -o target/gallery.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
-blood run abran.ui.gallery.main    # writes target/gallery
+blood run abran.ui.gallery.main    # writes target/gallery, or the folder after `--`
 ```
 
 Blood can't read a package's files at build time, so `src/generated/` holds the stylesheet, themes and fonts as Blood code. Commit it, and never edit it by hand. A test fails when it is out of date. `package.blood`, `gallery/package.blood` and `assets/blood-web/` must come from the same `blood-web` commit.
+
+Plain HTML and CSS do as much as they can, so pages work without scripts: menus are popovers, dialogs and drawers are `<dialog>`, tooltips are CSS, and the browser places them with CSS anchors. Islands add the rest. A site's WebAssembly holds only the islands its `bw_call` mounts (`src/client.blood`). `Html` inside an island gets a `<span>` around it, so icons there use `draw_outline`.
 
 ## See it
 
