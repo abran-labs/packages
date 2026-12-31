@@ -3,6 +3,7 @@
 import { Dialog as Radix } from "radix-ui";
 import { createContext, useContext, useLayoutEffect, useRef, type ComponentPropsWithRef, type ReactNode, type RefCallback } from "react";
 
+import { markFocusReturn } from "./focus-return.js";
 import { IconButton } from "./icon-button.js";
 import { useMergedRef } from "./merged-ref.js";
 import { PortalTheme, usePortalTheme, useThemeTrigger } from "./portal-theme.js";
@@ -53,7 +54,7 @@ export type DialogContentProps = Omit<ComponentPropsWithRef<typeof Radix.Content
   "data-ui-theme"?: string;
 };
 
-export function DialogContent({ className, title, description, size = "normal", hideClose, closeLabel = "Close", children, ...props }: DialogContentProps) {
+export function DialogContent({ className, title, description, size = "normal", hideClose, closeLabel = "Close", onCloseAutoFocus, children, ...props }: DialogContentProps) {
   const theme = usePortalTheme();
   return (
     <Radix.Portal>
@@ -64,6 +65,10 @@ export function DialogContent({ className, title, description, size = "normal", 
         // Without a description, Radix wants to hear that this is on purpose.
         {...(description ? {} : { "aria-describedby": undefined })}
         {...props}
+        onCloseAutoFocus={(event) => {
+          markFocusReturn();
+          onCloseAutoFocus?.(event);
+        }}
         className={className ? `ui-dialog ${className}` : "ui-dialog"}
         data-size={size}
       >

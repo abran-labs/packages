@@ -3,6 +3,7 @@
 import { DropdownMenu } from "radix-ui";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode, type RefCallback, type RefObject } from "react";
 
+import { markFocusReturn } from "./focus-return.js";
 import { useMergedRef } from "./merged-ref.js";
 import { PortalTheme, usePortalTheme, useThemeTrigger } from "./portal-theme.js";
 
@@ -41,12 +42,23 @@ export type MenuContentProps = ComponentPropsWithRef<typeof DropdownMenu.Content
   container?: HTMLElement | null;
 };
 
-export function MenuContent({ className, container, ...props }: MenuContentProps) {
+export function MenuContent({ className, container, onCloseAutoFocus, ...props }: MenuContentProps) {
   const theme = usePortalTheme();
   return (
     <DropdownMenu.Portal container={container}>
       <Level>
-        <DropdownMenu.Content align="start" sideOffset={4} collisionPadding={8} data-ui-theme={theme} {...props} className={cx("ui-menu", className)} />
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          data-ui-theme={theme}
+          {...props}
+          className={cx("ui-menu", className)}
+          onCloseAutoFocus={(event) => {
+            markFocusReturn();
+            onCloseAutoFocus?.(event);
+          }}
+        />
       </Level>
     </DropdownMenu.Portal>
   );

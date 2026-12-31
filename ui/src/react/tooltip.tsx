@@ -3,6 +3,7 @@
 import { Tooltip as Radix } from "radix-ui";
 import { createContext, useContext, type ComponentPropsWithRef, type ReactNode } from "react";
 
+import { isFocusReturning } from "./focus-return.js";
 import { PortalTheme, usePortalTheme, useThemeTrigger } from "./portal-theme.js";
 
 const HasProvider = createContext(false);
@@ -45,8 +46,7 @@ function Trigger({ children }: { children: ReactNode }) {
     <Radix.Trigger
       asChild
       ref={useThemeTrigger()}
-      // Focus that returns from a menu or dialog closed with the mouse must not open it.
-      onFocus={(event) => { if (!event.currentTarget.matches(":focus-visible")) event.preventDefault(); }}
+      onFocus={(event) => { if (isFocusReturning() || !event.currentTarget.matches(":focus-visible")) event.preventDefault(); }}
       onPointerMove={(event) => { if (event.currentTarget.getAttribute("aria-expanded") === "true") event.preventDefault(); }}
     >
       {children}
