@@ -484,6 +484,7 @@ a:is(.ui-button, .ui-icon-button)[aria-disabled="true"] { pointer-events: none; 
 .ui-icon-button[data-state="copied"]:not(:where([data-variant="accent"]), :where([data-variant="contrast"])) { color: var(--ui-primary-text); }
 .ui-icon-button[data-state="failed"]:not(:where([data-variant="accent"]), :where([data-variant="contrast"])) { color: var(--ui-danger-text); }
 
+.ui-copy { display: contents; }
 .ui-copy-status {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap; border: 0;
@@ -522,6 +523,34 @@ a:is(.ui-button, .ui-icon-button)[aria-disabled="true"] { pointer-events: none; 
 @media (prefers-reduced-motion: reduce) { .ui-tooltip, .ui-tooltip[data-state="closed"] { animation: none; } }
 @media (forced-colors: active) { .ui-tooltip, .ui-tooltip[popover] { border: 1px solid CanvasText; } }
 
+/* <span class="ui-tip"><button>…</button><span class="ui-tooltip">…</span></span> needs no script.
+   After 600ms under the mouse; at once from the keyboard, or within 300ms of another one. */
+@property --ui-tip-wait { syntax: "<time>"; inherits: true; initial-value: 600ms; }
+@property --ui-tip-delay { syntax: "<time>"; inherits: true; initial-value: 600ms; }
+@property --ui-tip-used { syntax: "<integer>"; inherits: true; initial-value: 0; }
+body { transition: --ui-tip-wait 0s 300ms; }
+body:has(.ui-tip:hover) { --ui-tip-wait: 0ms; transition-delay: 600ms; }
+/* The long delays hold a value for as long as the pointer or focus stays. */
+.ui-tip { display: contents; anchor-scope: --ui-tip; --ui-tip-delay: var(--ui-tip-wait); --ui-tip-used: 0; }
+.ui-tip:is(:hover, :focus-within) { transition: --ui-tip-delay 0s 1000000s, --ui-tip-used 0s 1000000s; }
+.ui-tip:is(:active, :has([aria-expanded="true"])) { --ui-tip-used: 1; transition: --ui-tip-delay 0s 1000000s; }
+.ui-tip > :not(.ui-tooltip, .ui-menu-root) { anchor-name: --ui-tip; }
+.ui-tip > .ui-menu-root > :first-child { anchor-name: --ui-tip, --ui-menu; }
+.ui-tip > .ui-tooltip {
+  position: fixed; position-anchor: --ui-tip; inset: 8px 8px calc(anchor(top) + 4px); align-self: end; justify-self: anchor-center;
+  position-try-fallbacks: flip-block; transform-origin: bottom; visibility: hidden; opacity: 0; animation: none;
+  transition: opacity 80ms ease-in, visibility 0s 80ms;
+}
+.ui-tip > .ui-tooltip[data-side="bottom"] { inset: calc(anchor(bottom) + 4px) 8px 8px; align-self: start; transform-origin: top; }
+.ui-tip:is(:hover, :has(:focus-visible)) > .ui-tooltip {
+  visibility: visible; opacity: calc(1 - var(--ui-tip-used)); transition: none; animation: ui-tooltip-in 120ms ease-out var(--ui-tip-delay) backwards;
+}
+.ui-tip:has(:focus-visible) > .ui-tooltip { animation-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-tip > .ui-tooltip { transition: none; }
+  .ui-tip:is(:hover, :has(:focus-visible)) > .ui-tooltip { animation-duration: 1ms; }
+}
+
 .ui-menu {
   --ui-faint-foreground: var(--ui-muted-foreground); /* faint is under 4.5:1 on this surface */
   z-index: 60; box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch;
@@ -540,10 +569,10 @@ a:is(.ui-button, .ui-icon-button)[aria-disabled="true"] { pointer-events: none; 
 a.ui-menu__item { cursor: pointer; }
 .ui-menu__item:where([data-variant="danger"]) { color: var(--ui-danger-text); }
 .ui-menu__item[data-highlighted],
-.ui-menu__item:not([data-radix-collection-item], :disabled, [aria-disabled="true"]):is(:hover, :focus-visible),
+.ui-menu__item:not([data-radix-collection-item], [data-live] *, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible),
 .ui-menu:not(:has([data-highlighted])) .ui-menu__item[data-state="open"] { background: var(--ui-hover); }
 .ui-menu__item:where([data-variant="danger"])[data-highlighted],
-.ui-menu__item:where([data-variant="danger"]):not([data-radix-collection-item], :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: #461516; }
+.ui-menu__item:where([data-variant="danger"]):not([data-radix-collection-item], [data-live] *, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: #461516; }
 .ui-menu__item:is([data-disabled], :disabled, [aria-disabled="true"]) { opacity: 0.5; pointer-events: none; }
 .ui-menu__item > svg { flex: none; width: 16px; height: 16px; }
 .ui-menu__item > .ui-keys { margin-inline-start: auto; }
@@ -570,6 +599,26 @@ a.ui-menu__item { cursor: pointer; }
   .ui-menu { border: 1px solid CanvasText; }
   .ui-menu__item:is([data-highlighted], :focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+
+/* The same menu as a native popover, placed by the browser. [data-live] is there once its script runs. */
+.ui-menu-root { display: contents; anchor-scope: --ui-menu, --ui-submenu; }
+.ui-menu-root > :first-child { anchor-name: --ui-menu; }
+.ui-menu-root .ui-menu { position: fixed; inset: auto; margin: 0; border: 0; }
+.ui-menu-root > .ui-menu { position-anchor: --ui-menu; position-area: bottom span-right; margin-block: 4px; position-try-fallbacks: flip-block, flip-inline, --ui-menu-tall; }
+.ui-menu-root > .ui-menu[data-align="end"] { position-area: bottom span-left; }
+.ui-menu-root > .ui-menu:not(:popover-open) { display: none; }
+@position-try --ui-menu-tall { max-height: calc(100% - 12px); }
+.ui-menu-root .ui-menu__item + .ui-menu { display: none; position-anchor: --ui-submenu; top: calc(anchor(top) - 2px); left: calc(anchor(right) + 4px); position-try-fallbacks: flip-inline; }
+.ui-menu-root .ui-menu__item[aria-expanded="true"] { anchor-name: --ui-submenu; }
+.ui-menu-root .ui-menu__item[aria-expanded="true"] + .ui-menu { display: flex; }
+.ui-menu-root:not([data-live]) .ui-menu__item:has(+ .ui-menu):is(:hover, :focus, :has(+ .ui-menu:is(:hover, :focus-within))) { anchor-name: --ui-submenu; }
+.ui-menu-root:not([data-live]) .ui-menu__item:is(:hover, :focus) + .ui-menu, .ui-menu-root:not([data-live]) .ui-menu__item + .ui-menu:is(:hover, :focus-within) { display: flex; }
+
+/* While a modal menu is open, the page behind it neither scrolls nor takes a click. */
+html:has(.ui-menu[data-modal]:popover-open) { overflow: hidden; }
+html:has(.ui-menu[data-modal]:popover-open) body { pointer-events: none; }
+.ui-menu[popover] { pointer-events: auto; }
+.ui-menu__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-primary); }
 
 .ui-field, .ui-input { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision; }
 .ui-field { display: grid; gap: 6px; min-width: 0; font-family: var(--ui-font-sans); }
@@ -699,6 +748,8 @@ dialog.ui-dialog:not([open]) { display: none; }
 dialog.ui-dialog::backdrop { background: #00000099; }
 
 @media (forced-colors: active) { .ui-dialog { border: 1px solid CanvasText; } }
+html:has(dialog.ui-dialog[open]) { overflow: hidden; }
+.ui-dialog-root { display: contents; }
 
 /* A Radix dialog, or <dialog class="ui-sheet"> on a page without React. */
 .ui-sheet-scrim {

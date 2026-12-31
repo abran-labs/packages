@@ -28,3 +28,5 @@ dialog.ui-dialog:not([open]) { display: none; }
 dialog.ui-dialog::backdrop { background: #00000099; }
 
 @media (forced-colors: active) { .ui-dialog { border: 1px solid CanvasText; } }
+html:has(dialog.ui-dialog[open]) { overflow: hidden; }
+.ui-dialog-root { display: contents; }

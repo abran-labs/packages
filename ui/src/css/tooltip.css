@@ -19,3 +19,31 @@
 @keyframes ui-tooltip-out { to { opacity: 0; transform: scale(0.96); } }
 @media (prefers-reduced-motion: reduce) { .ui-tooltip, .ui-tooltip[data-state="closed"] { animation: none; } }
 @media (forced-colors: active) { .ui-tooltip, .ui-tooltip[popover] { border: 1px solid CanvasText; } }
+
+/* <span class="ui-tip"><button>…</button><span class="ui-tooltip">…</span></span> needs no script.
+   After 600ms under the mouse; at once from the keyboard, or within 300ms of another one. */
+@property --ui-tip-wait { syntax: "<time>"; inherits: true; initial-value: 600ms; }
+@property --ui-tip-delay { syntax: "<time>"; inherits: true; initial-value: 600ms; }
+@property --ui-tip-used { syntax: "<integer>"; inherits: true; initial-value: 0; }
+body { transition: --ui-tip-wait 0s 300ms; }
+body:has(.ui-tip:hover) { --ui-tip-wait: 0ms; transition-delay: 600ms; }
+/* The long delays hold a value for as long as the pointer or focus stays. */
+.ui-tip { display: contents; anchor-scope: --ui-tip; --ui-tip-delay: var(--ui-tip-wait); --ui-tip-used: 0; }
+.ui-tip:is(:hover, :focus-within) { transition: --ui-tip-delay 0s 1000000s, --ui-tip-used 0s 1000000s; }
+.ui-tip:is(:active, :has([aria-expanded="true"])) { --ui-tip-used: 1; transition: --ui-tip-delay 0s 1000000s; }
+.ui-tip > :not(.ui-tooltip, .ui-menu-root) { anchor-name: --ui-tip; }
+.ui-tip > .ui-menu-root > :first-child { anchor-name: --ui-tip, --ui-menu; }
+.ui-tip > .ui-tooltip {
+  position: fixed; position-anchor: --ui-tip; inset: 8px 8px calc(anchor(top) + 4px); align-self: end; justify-self: anchor-center;
+  position-try-fallbacks: flip-block; transform-origin: bottom; visibility: hidden; opacity: 0; animation: none;
+  transition: opacity 80ms ease-in, visibility 0s 80ms;
+}
+.ui-tip > .ui-tooltip[data-side="bottom"] { inset: calc(anchor(bottom) + 4px) 8px 8px; align-self: start; transform-origin: top; }
+.ui-tip:is(:hover, :has(:focus-visible)) > .ui-tooltip {
+  visibility: visible; opacity: calc(1 - var(--ui-tip-used)); transition: none; animation: ui-tooltip-in 120ms ease-out var(--ui-tip-delay) backwards;
+}
+.ui-tip:has(:focus-visible) > .ui-tooltip { animation-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-tip > .ui-tooltip { transition: none; }
+  .ui-tip:is(:hover, :has(:focus-visible)) > .ui-tooltip { animation-duration: 1ms; }
+}
