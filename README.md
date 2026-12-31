@@ -1,7 +1,5 @@
 ![Packages banner showing three stacked boxes beside the name](.github/assets/packages-banner.svg)
 
-# Packages
-
 ## Get started
 
 Paste this prompt into your coding agent:
