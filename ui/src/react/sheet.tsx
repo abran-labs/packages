@@ -22,6 +22,12 @@ export function SheetTrigger({ ref, ...props }: React.ComponentPropsWithRef<type
 
 export const SheetClose = Dialog.Close;
 
+/** Radix would skip the links and start at the first button, which can be far down. */
+const focusDrawer = (event: Event) => {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+};
+
 export type SheetContentProps = Omit<React.ComponentPropsWithRef<typeof Dialog.Content>, "title"> & {
   /** Read out when the drawer opens. */
   title: React.ReactNode;
@@ -37,7 +43,7 @@ export function SheetContent({ title, head, side = "right", closeLabel = "Close 
   return (
     <Dialog.Portal>
       <Dialog.Overlay className="ui-sheet-scrim" />
-      <Dialog.Content aria-describedby={undefined} data-ui-theme={theme} {...props} className={cx("ui-sheet", className)} data-side={side}>
+      <Dialog.Content aria-describedby={undefined} data-ui-theme={theme} onOpenAutoFocus={focusDrawer} {...props} className={cx("ui-sheet", className)} data-side={side}>
         {head ? (
           <>
             <Dialog.Title className="ui-visually-hidden">{title}</Dialog.Title>
