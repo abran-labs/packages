@@ -5,13 +5,13 @@ import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps
 
 import { IconButton } from "./icon-button.js";
 import { useMergedRef } from "./merged-ref.js";
-import { ThemeScope, useScopedTheme, useThemeTrigger } from "./theme-scope.js";
+import { PortalTheme, usePortalTheme, useThemeTrigger } from "./portal-theme.js";
 
 /** This dialog's own scope: a tooltip or menu around the trigger puts another one in between. */
 const TriggerScope = createContext<RefCallback<Element> | undefined>(undefined);
 
 export function Dialog(props: ComponentPropsWithRef<typeof Radix.Root>) {
-  return <ThemeScope><Root {...props} /></ThemeScope>;
+  return <PortalTheme><Root {...props} /></PortalTheme>;
 }
 
 function Root(props: ComponentPropsWithRef<typeof Radix.Root>) {
@@ -54,7 +54,7 @@ export type DialogContentProps = Omit<ComponentPropsWithRef<typeof Radix.Content
 };
 
 export function DialogContent({ className, title, description, size = "normal", hideClose, closeLabel = "Close", children, ...props }: DialogContentProps) {
-  const theme = useScopedTheme();
+  const theme = usePortalTheme();
   return (
     <Radix.Portal>
       <Radix.Overlay className="ui-dialog-scrim" />

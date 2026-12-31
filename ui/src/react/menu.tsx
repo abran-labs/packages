@@ -4,7 +4,7 @@ import { DropdownMenu } from "radix-ui";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode, type RefCallback, type RefObject } from "react";
 
 import { useMergedRef } from "./merged-ref.js";
-import { ThemeScope, useScopedTheme, useThemeTrigger } from "./theme-scope.js";
+import { PortalTheme, usePortalTheme, useThemeTrigger } from "./portal-theme.js";
 
 const cx = (...names: (string | undefined)[]) => names.filter(Boolean).join(" ");
 
@@ -14,7 +14,7 @@ export type MenuProps = ComponentPropsWithRef<typeof DropdownMenu.Root>;
 const TriggerScope = createContext<RefCallback<Element> | undefined>(undefined);
 
 export function Menu(props: MenuProps) {
-  return <ThemeScope><Root {...props} /></ThemeScope>;
+  return <PortalTheme><Root {...props} /></PortalTheme>;
 }
 
 function Root(props: MenuProps) {
@@ -42,7 +42,7 @@ export type MenuContentProps = ComponentPropsWithRef<typeof DropdownMenu.Content
 };
 
 export function MenuContent({ className, container, ...props }: MenuContentProps) {
-  const theme = useScopedTheme();
+  const theme = usePortalTheme();
   return (
     <DropdownMenu.Portal container={container}>
       <Level>
@@ -178,7 +178,7 @@ export function MenuSubTrigger({ className, children, ...props }: ComponentProps
 }
 
 export function MenuSubContent({ className, container, onKeyDown, onPointerEnter, ...props }: ComponentPropsWithRef<typeof DropdownMenu.SubContent> & Themed & { container?: HTMLElement | null }) {
-  const theme = useScopedTheme();
+  const theme = usePortalTheme();
   const sub = useContext(SubContext);
   return (
     <DropdownMenu.Portal container={container}>
