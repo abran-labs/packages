@@ -1,8 +1,8 @@
 .ui-field, .ui-input { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision; }
 .ui-field { display: grid; gap: 6px; min-width: 0; font-family: var(--ui-font-sans); }
 .ui-field__label { width: fit-content; color: var(--ui-foreground); font-size: 13px; font-weight: 530; line-height: 20px; letter-spacing: -0.04px; }
-.ui-field__hint, .ui-field__error { margin: 0; color: var(--ui-muted-foreground); font-size: 12px; font-weight: 440; line-height: 16px; }
-.ui-field__error { color: var(--ui-danger-text); }
+.ui-field > :is(.ui-field__hint, .ui-field__error) { margin: 0; color: var(--ui-muted-foreground); font-size: 12px; font-weight: 440; line-height: 16px; }
+.ui-field > .ui-field__error { color: var(--ui-danger-text); }
 
 /* The box around an input or textarea, with room for an icon or a button beside it. */
 .ui-input {
