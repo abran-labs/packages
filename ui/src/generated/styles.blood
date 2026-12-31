@@ -155,6 +155,13 @@ html {
   font-synthesis: none;
 }
 
+/* Pages fade into each other instead of cutting. Without support they just load. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
 body {
   min-height: 100vh;
   margin: 0;
@@ -1112,6 +1119,45 @@ dialog.ui-sheet:not([open])::backdrop {
   left: 0;
   width: 0;
   opacity: 0;
+}
+
+/* Each link loads a new page, so the browser slides the line from the old page to the new one.
+   It needs the line in place at first paint, before the script runs. Only the header's bar takes
+   part: a name used twice on a page stops the whole transition. */
+@supports (anchor-scope: all) and (view-transition-name: none) {
+  .ui-header .ui-nav__row {
+    anchor-scope: --ui-nav-active;
+  }
+
+  .ui-header .ui-nav__item:is([aria-current="page"], [aria-pressed="true"]) .ui-nav__label {
+    anchor-name: --ui-nav-active;
+  }
+
+  .ui-header .ui-nav__row:not([data-measured]) .ui-nav__item:is([aria-current="page"], [aria-pressed="true"]) .ui-nav__label::after {
+    content: none;
+  }
+
+  .ui-header .ui-nav__row:not([data-measured]) .ui-nav__bar {
+    position-anchor: --ui-nav-active;
+    right: anchor(right, 100%);
+    left: calc(anchor(left, 0px) - 2px);
+    width: max(14px, round(nearest, anchor-size(width, 0px) - 8px, 1px));
+    margin-inline: auto;
+    opacity: 1;
+  }
+
+  .ui-header .ui-nav__row:not([data-measured]):not(:has([aria-current="page"], [aria-pressed="true"])) .ui-nav__bar {
+    opacity: 0;
+  }
+
+  .ui-header .ui-nav__bar {
+    view-transition-name: ui-nav-bar;
+  }
+}
+
+::view-transition-group(ui-nav-bar) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ui-nav__row[data-measured="moving"] .ui-nav__bar {

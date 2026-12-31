@@ -4,6 +4,13 @@ html {
   font-synthesis: none;
 }
 
+/* Pages fade into each other instead of cutting. Without support they just load. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
 body {
   min-height: 100vh;
   margin: 0;
