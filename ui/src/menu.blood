@@ -1,18 +1,418 @@
 namespace abran.ui
 
-priv const OPEN_MENU: str = "[role=\"menu\"]:popover-open"
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub enum RowKind {
+    @std.Default(default)
+    Item
+    /// Goes to `href`.
+    Link
+    /// Opens the rows after it that have `inside: true`.
+    Sub
+    /// On or off, with a tick. Closes the menu.
+    Check
+    /// On or off, as a switch. Keeps the menu open.
+    Switch
+    /// One of the rows with the same `group`.
+    Radio
+    Separator
+    Label
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct MenuRow {
+    /// What the site hears when it is chosen. See `menu_topic`.
+    pub id: str = ""
+    pub label: str = ""
+    pub kind: RowKind = .Item
+    pub href: str = ""
+    /// Part of the submenu before it.
+    pub inside: bool = false
+    pub on: bool = false
+    pub group: str = ""
+    pub shortcut: str = ""
+    pub danger: bool = false
+    pub disabled: bool = false
+    /// A dot in the colour of this theme.
+    pub theme: str = ""
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Menu {
+    /// Unique on the page.
+    pub id: str = ""
+    /// The text of the button, or with `icon` its name for screen readers.
+    pub label: str = ""
+    pub rows: Vec<MenuRow> = []
+    /// The `d` of an outline icon's paths. Makes it an icon button.
+    pub icon: Vec<str> = []
+    pub variant: Variant = .Neutral
+    pub size: Size = .Normal
+    /// Lines up with the button's right edge.
+    pub end: bool = false
+    /// The rows are themes: choosing one changes the page, and the button names the one in use.
+    pub themes: bool = false
+}
+
+/// A site's own island hears what was chosen with
+/// `sub.broadcast(abran.ui.menu_topic("file")) { id => ... }`. A row that is on or off adds "=on" or "=off".
+pub fn menu_topic(id: str) -> str { "ui-menu:$id" }
+
+@derive(Eq, Show)
+pub struct MenuState {
+    pub m: Menu
+    pub open: bool = false
+    /// The highlighted row, which has the focus.
+    pub hot: Option<u64> = .None
+    /// The row whose submenu is open.
+    pub sub: Option<u64> = .None
+    /// The row whose submenu opens if the pointer stays on it.
+    pub waiting: Option<u64> = .None
+    pub leaving: bool = false
+    /// The press that opened the menu still has a click to come.
+    pub pressed: bool = false
+    pub typed: str = ""
+}
+
+@derive(Eq, Show)
+pub enum MenuMsg {
+    Press
+    Click
+    OpenByKey
+    Toggled(bool)
+    Over(u64)
+    Out
+    IntoSub
+    OpenSub
+    CloseSub
+    Choose(u64)
+    Key(web.KeyEvent)
+    ForgetTyped
+    ThemeIs(str)
+}
+
+priv fn menu_init(move m: Menu) -> MenuState { MenuState { m: move m } }
+
+priv fn MenuRow.can_choose(r: MenuRow) -> bool { !r.disabled && !(r.kind is .Separator) && !(r.kind is .Label) }
+
+/// The rows shown together with row `at`: the menu's own, or those of one submenu.
+priv fn level(rows: [MenuRow], at: Option<u64>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let .Some(i) = at else {
+        for n in 0..rows.len() { if !rows[n].inside && rows[n].can_choose() { out.push(n) } }
+        return out
+    }
+    if !rows[i].inside { return level(rows, .None) }
+    let first = i
+    while first > 0 && rows[first - 1].inside { first -= 1 }
+    inside_of(rows, first - 1)
+}
+
+priv fn inside_of(rows: [MenuRow], sub: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for n in (sub + 1)..rows.len() {
+        if !rows[n].inside { break }
+        if rows[n].can_choose() { out.push(n) }
+    }
+    out
+}
+
+/// The row a key moves to. It stops at both ends.
+pub fn menu_step(rows: [MenuRow], hot: Option<u64>, key: str) -> Option<u64> {
+    let near = level(rows, hot)
+    if near.is_empty() { return .None }
+    let last = near.len() - 1
+    let at: Option<u64> = .None
+    for n in 0..near.len() { if hot == .Some(near[n]) { at = .Some(n) } }
+    match key {
+        "Home" | "PageUp" => .Some(near[0]),
+        "End" | "PageDown" => .Some(near[last]),
+        "ArrowDown" => .Some(near[if at is .Some(n) { std.num.min(n + 1, last) } else { 0 }]),
+        "ArrowUp" => .Some(near[if at is .Some(n) { if n == 0 { 0 } else { n - 1 } } else { last }]),
+        _ => .None,
+    }
+}
+
+/// The row that typing `typed` moves to. One letter again and again goes through all that start with it.
+pub fn menu_find(rows: [MenuRow], hot: Option<u64>, typed: str) -> Option<u64> {
+    let near = level(rows, hot)
+    let text = std.text.ascii_lower_str(typed)
+    let repeated = true
+    for i in 0..text.len() { if text.byte(i) != text.byte(0) { repeated = false } }
+    let search = if repeated && text.len() > 1 { text[0..1].clone() } else { text.clone() }
+    let start: u64 = 0
+    for n in 0..near.len() { if hot == .Some(near[n]) { start = n } }
+    for n in 0..near.len() {
+        let row = near[(start + n) % near.len()]
+        if search.len() == 1 && hot == .Some(row) { continue }
+        if std.text.ascii_lower_str(rows[row].label).starts_with(search) { return if hot == .Some(row) { .None } else { .Some(row) } }
+    }
+    .None
+}
+
+priv fn menu_draw(s: MenuState, mut v: web.View<MenuMsg>) {
+    let o = ButtonOptions { variant: s.m.variant, size: s.m.size }
+    if s.m.icon.is_empty() {
+        button(mut v, o) { v =>
+            menu_trigger(s, mut v)
+            if s.m.themes {
+                v.leaf("span", class: "ui-menu__dot")
+                for row in s.m.rows { if row.on { v.text(row.label) } }
+            } else {
+                v.text(s.m.label)
+            }
+        }
+    } else {
+        icon_button(mut v, s.m.label, o) { v =>
+            menu_trigger(s, mut v)
+            draw_outline(mut v, s.m.icon)
+        }
+    }
+    v.div(key: "menu", id: s.m.id, class: "ui-menu", role: "menu", label: s.m.label, tab: .Skip) { v =>
+        v.attr("popover", "")
+        v.attr("data-modal", "")
+        if s.m.end { v.attr("data-align", "end") }
+        v.on(web.TOGGLE) { e => .Some(MenuMsg.Toggled(e.open)) }
+        v.on(web.KEY_DOWN) { e => .Some(MenuMsg.Key(e.clone())) }
+        let i: u64 = 0
+        while i < s.m.rows.len() {
+            menu_row(s, i, mut v)
+            i += 1
+            if s.m.rows[i - 1].kind is .Sub {
+                let first = i
+                while i < s.m.rows.len() && s.m.rows[i].inside { i += 1 }
+                let end = i
+                v.div(class: "ui-menu", role: "menu", label: s.m.rows[first - 1].label, tab: .Skip) { v =>
+                    v.on(web.POINTER_ENTER) { _e => .Some(MenuMsg.IntoSub) }
+                    for n in first..end { menu_row(s, n, mut v) }
+                }
+            }
+        }
+    }
+}
+
+priv fn menu_trigger(s: MenuState, mut v: web.View<MenuMsg>) {
+    v.attr("aria-haspopup", "menu")
+    v.attr("popovertarget", s.m.id)
+    if s.open { v.attr("aria-expanded", "true") }
+    v.on(web.POINTER_DOWN) { e => if e.button == 0 && !e.ctrl { .Some(MenuMsg.Press) } else { .None } }
+    v.on_click(.Click)
+    v.on(web.KEY_DOWN) { e => match e.key { "Enter" | " " | "ArrowDown" => .Some(MenuMsg.OpenByKey), _ => .None } }
+}
+
+priv fn yes_no(on: bool) -> str { if on { "true" } else { "false" } }
+
+priv fn menu_row(s: MenuState, i: u64, mut v: web.View<MenuMsg>) {
+    let row = s.m.rows[i]
+    if row.kind is .Separator { v.leaf("div", class: "ui-menu__separator", role: "separator"); return }
+    if row.kind is .Label { v.div(class: "ui-menu__label") { v => v.text(row.label) }; return }
+    let role = match row.kind { .Check | .Switch => "menuitemcheckbox", .Radio => "menuitemradio", _ => "menuitem" }
+    v.el(if row.kind is .Link { "a" } else { "button" }, class: "ui-menu__item", role: role, tab: .Skip) { v =>
+        if row.kind is .Link { v.attr("href", row.href) } else { v.attr("type", "button") }
+        v.attr("data-row", "$i")
+        if row.danger { v.attr("data-variant", "danger") }
+        if row.disabled { v.attr("aria-disabled", "true") }
+        if s.hot == .Some(i) || (s.sub == .Some(i) && in_sub(s, i)) { v.attr("data-highlighted", "") }
+        if !row.disabled {
+            v.on(web.POINTER_MOVE) { e => if e.kind is .Mouse { .Some(MenuMsg.Over(i)) } else { .None } }
+            v.on(web.POINTER_LEAVE) { e => if e.kind is .Mouse { .Some(MenuMsg.Out) } else { .None } }
+            v.on_click(.Choose(i))
+        }
+        if !row.theme.is_empty() { v.span(class: "ui-menu__dot") { v => v.attr("data-ui-theme", row.theme) } }
+        v.text(row.label)
+        if !row.shortcut.is_empty() { v.span(class: "ui-menu__shortcut") { v => v.text(row.shortcut) } }
+        match row.kind {
+            .Sub => {
+                v.attr("aria-haspopup", "menu")
+                v.attr("aria-expanded", yes_no(s.sub == .Some(i)))
+                v.span(class: "ui-menu__chevron") { v =>
+                    v.el("svg") { v =>
+                        for a in [("width", "16"), ("height", "16"), ("viewBox", "0 0 16 16"), ("fill", "currentColor"), ("aria-hidden", "true")] { v.attr(a.0, a.1) }
+                        v.el("path") { v => v.attr("d", "M6 4L10 8L6 12V4Z") }
+                    }
+                }
+            },
+            .Switch => {
+                v.attr("aria-checked", yes_no(row.on))
+                v.span(class: "ui-switch") { v => v.attr("data-state", if row.on { "checked" } else { "unchecked" }) }
+            },
+            .Check | .Radio => {
+                v.attr("aria-checked", yes_no(row.on))
+                v.span(class: "ui-menu__indicator") { v =>
+                    v.el("svg") { v =>
+                        for a in [("width", "14"), ("height", "14"), ("viewBox", "0 0 16 16"), ("fill", "none"), ("stroke", "currentColor"), ("stroke-linecap", "round"), ("stroke-linejoin", "round"), ("aria-hidden", "true")] { v.attr(a.0, a.1) }
+                        v.el("path") { v => v.attr("d", "M3.53564 8.17857L6.39279 11.75L12.4642 4.25") }
+                    }
+                }
+            },
+            _ => (),
+        }
+    }
+}
+
+/// Whether the highlight is in the submenu of row `sub`, or nowhere.
+priv fn in_sub(s: MenuState, sub: u64) -> bool {
+    let .Some(hot) = s.hot else { return true }
+    inside_of(s.m.rows, sub).contains(hot)
+}
+
+priv fn menu_content() -> web.Id { web.Id.root().child("menu") }
+
+priv fn go_to(mut s: MenuState, row: Option<u64>, mut c: web.Cmds<MenuMsg>) {
+    s.hot = row
+    match row {
+        .Some(i) => c.focus_target(.Select("[data-row=\"$i\"]")),
+        .None => c.focus_target(.Id(menu_content()), prevent_scroll: true),
+    }
+}
+
+priv fn menu_open(mut s: MenuState, by_key: bool, mut c: web.Cmds<MenuMsg>) {
+    s.open = true
+    c.show_popover(menu_content())
+    go_to(mut s, if by_key { menu_step(s.m.rows, .None, "Home") } else { .None }, mut c)
+}
+
+priv fn menu_closed(mut s: MenuState, mut c: web.Cmds<MenuMsg>) {
+    s.open = false
+    s.hot = .None
+    s.sub = .None
+    s.waiting = .None
+    s.leaving = false
+    s.typed = ""
+    c.focus_target(.Select("[popovertarget]"))
+}
+
+priv fn menu_close(mut s: MenuState, mut c: web.Cmds<MenuMsg>) {
+    c.hide_popover(menu_content())
+    menu_closed(mut s, mut c)
+}
+
+priv fn open_sub(mut s: MenuState, i: u64, by_key: bool, mut c: web.Cmds<MenuMsg>) {
+    s.sub = .Some(i)
+    s.waiting = .None
+    s.leaving = false
+    let inside = inside_of(s.m.rows, i)
+    // The rows appear with the next draw, so only then can one take the focus.
+    if by_key && !inside.is_empty() { go_to(mut s, .Some(inside[0]), mut c) }
+}
+
+priv fn choose(mut s: MenuState, i: u64, by_key: bool, mut c: web.Cmds<MenuMsg>) {
+    let kind = s.m.rows[i].kind
+    let said = s.m.rows[i].id.clone()
+    match kind {
+        .Sub => { open_sub(mut s, i, by_key, mut c); return },
+        .Check | .Switch => {
+            s.m.rows[i].on = !s.m.rows[i].on
+            said.push(if s.m.rows[i].on { "=on" } else { "=off" })
+        },
+        .Radio => {
+            let group = s.m.rows[i].group.clone()
+            for n in 0..s.m.rows.len() { if s.m.rows[n].kind is .Radio && s.m.rows[n].group == group { s.m.rows[n].on = n == i } }
+        },
+        _ => (),
+    }
+    if s.m.themes {
+        if Theme.from_name(said) is .Some(theme) { set_theme(mut c, theme) }
+    } else if !said.is_empty() {
+        c.broadcast(menu_topic(s.m.id), said)
+    }
+    if !(kind is .Switch) { menu_close(mut s, mut c) }
+}
+
+priv fn menu_on(mut s: MenuState, move msg: MenuMsg, mut c: web.Cmds<MenuMsg>) {
+    match move msg {
+        .Press => { s.pressed = true; if s.open { menu_close(mut s, mut c) } else { menu_open(mut s, false, mut c) } },
+        .Click => if s.pressed { s.pressed = false; c.prevent_default() },
+        .OpenByKey => { c.prevent_default(); menu_open(mut s, true, mut c) },
+        .Toggled(open) => if open && !s.open { s.open = true; go_to(mut s, .None, mut c) } else if !open && s.open { menu_closed(mut s, mut c) },
+        .Over(i) => {
+            if s.hot == .Some(i) && !s.leaving { c.skip_draw(); return }
+            go_to(mut s, .Some(i), mut c)
+            s.leaving = false
+            s.waiting = if s.m.rows[i].kind is .Sub && s.sub != .Some(i) { .Some(i) } else { .None }
+            if s.sub is .Some(sub) && sub != i && !inside_of(s.m.rows, sub).contains(i) { s.leaving = true }
+        },
+        .Out => { s.waiting = .None; if s.hot is .Some(_) { go_to(mut s, .None, mut c) } },
+        .IntoSub => s.leaving = false,
+        .OpenSub => if s.waiting is .Some(i) { open_sub(mut s, i, false, mut c) },
+        .CloseSub => { s.sub = .None; s.leaving = false },
+        .Choose(i) => choose(mut s, i, false, mut c),
+        .Key(e) => menu_key_down(mut s, e, mut c),
+        .ForgetTyped => { s.typed = ""; c.skip_draw() },
+        .ThemeIs(name) => for i in 0..s.m.rows.len() { s.m.rows[i].on = s.m.rows[i].id == name },
+    }
+}
+
+priv fn menu_key_down(mut s: MenuState, e: web.KeyEvent, mut c: web.Cmds<MenuMsg>) {
+    if e.key == "Tab" { c.prevent_default(); return }
+    if e.ctrl || e.alt || e.meta { return }
+    let typing = !s.typed.is_empty()
+    match e.key {
+        "ArrowDown" | "ArrowUp" | "Home" | "End" | "PageUp" | "PageDown" => {
+            if e.shift { return }
+            c.prevent_default()
+            // Leaving a submenu's row with the keyboard closes the submenu at once.
+            let next = menu_step(s.m.rows, s.hot, e.key)
+            if s.sub is .Some(sub) && next is .Some(n) && !inside_of(s.m.rows, sub).contains(n) { s.sub = .None }
+            if next != s.hot { go_to(mut s, next, mut c) }
+        },
+        "ArrowRight" => if s.hot is .Some(i) && s.m.rows[i].kind is .Sub { c.prevent_default(); open_sub(mut s, i, true, mut c) },
+        "ArrowLeft" => if s.sub is .Some(sub) && s.hot != .Some(sub) { c.prevent_default(); s.sub = .None; go_to(mut s, .Some(sub), mut c) },
+        "Enter" | " " => {
+            if typing && e.key == " " { type_ahead(mut s, " ", mut c); return }
+            let .Some(i) = s.hot else { return }
+            // Enter on a link is the browser's own click.
+            if s.m.rows[i].kind is .Link && e.key == "Enter" { return }
+            c.prevent_default()
+            if s.m.rows[i].kind is .Link { c.load(s.m.rows[i].href) }
+            choose(mut s, i, true, mut c)
+        },
+        _ => if e.key.len() == 1 { type_ahead(mut s, e.key, mut c) },
+    }
+}
+
+priv fn type_ahead(mut s: MenuState, key: str, mut c: web.Cmds<MenuMsg>) {
+    c.prevent_default()
+    s.typed.push(key)
+    if menu_find(s.m.rows, s.hot, s.typed) is .Some(i) { go_to(mut s, .Some(i), mut c) }
+}
+
+priv fn menu_listen(s: MenuState, mut sub: web.Subs<MenuMsg>) {
+    if s.waiting is .Some(i) { sub.after("open$i", std.time.millis(100), .OpenSub) }
+    if s.leaving { sub.after("close", std.time.millis(150), .CloseSub) }
+    if !s.typed.is_empty() { sub.after("typed${s.typed.len()}", std.time.millis(1000), .ForgetTyped) }
+    if s.m.themes { sub.broadcast(THEME_TOPIC) { move name => .ThemeIs(move name) } }
+}
+
+priv fn menu_mounted(mut _s: MenuState, _env: web.Env, mut c: web.Cmds<MenuMsg>) { c.set_attr(.Root, "data-live", "") }
+
+pub fn menu_app() -> web.App<MenuState, MenuMsg, Menu> {
+    web.App.from("ui-menu", menu_init, menu_draw, menu_on).listen(menu_listen).on_mount(menu_mounted)
+}
+
+/// A button and the menu it opens.
+pub fn menu<M: std.Storable>(mut v: web.View<M>, move m: Menu, wasm: str) {
+    v.mount(menu_app().with(move m), class: "ui-menu-root", src: wasm)
+}
+
+/// A menu of every theme.
+pub fn theme_picker<M: std.Storable>(mut v: web.View<M>, current: Theme, wasm: str) {
+    let rows = [MenuRow { id: t.name(), label: t.label(), theme: t.name(), kind: .Radio, on: t == current } for t in Theme.all()]
+    menu(mut v, Menu { id: "ui-themes", label: "Theme", rows, size: .Large, end: true, themes: true }, wasm)
+}
+
 priv const ITEM: str = ":is([role=\"menuitem\"], [role=\"menuitemradio\"])"
 
-/// The browser opens and closes a `popover`; this adds the arrow keys. `:focus` in the selector
-/// stands for the current item, since Blood can't ask which element has the focus.
+/// The arrow keys of the profile menu, which is plain HTML. `:focus` in the selector stands for the
+/// current item, since Blood can't ask which element has the focus.
 priv fn menu_key<M: std.Storable>(e: web.WindowKeyEvent, mut c: web.Cmds<M>) {
     if !e.in_dialog || !e.in_widget || e.in_editable { return }
     if e.key.shift || e.key.ctrl || e.key.alt || e.key.meta { return }
-    let first = "${OPEN_MENU} ${ITEM}:first-child"
-    let last = "${OPEN_MENU} ${ITEM}:last-child"
+    let open = "#${MENU_ID}:popover-open"
+    let first = "${open} ${ITEM}:first-child"
+    let last = "${open} ${ITEM}:last-child"
     let target = match e.key.key {
-        "ArrowDown" => "${OPEN_MENU} ${ITEM}:focus + ${ITEM}, ${OPEN_MENU}:has(${ITEM}:last-child:focus) ${ITEM}:first-child",
-        "ArrowUp" => "${OPEN_MENU} ${ITEM}:has(+ ${ITEM}:focus), ${OPEN_MENU}:has(${ITEM}:first-child:focus) ${ITEM}:last-child",
+        "ArrowDown" => "${open} ${ITEM}:focus + ${ITEM}, ${open}:has(${ITEM}:last-child:focus) ${ITEM}:first-child",
+        "ArrowUp" => "${open} ${ITEM}:has(+ ${ITEM}:focus), ${open}:has(${ITEM}:first-child:focus) ${ITEM}:last-child",
         "Home" => first,
         "End" => last,
         _ => return,

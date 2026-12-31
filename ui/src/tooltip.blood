@@ -1,0 +1,31 @@
+namespace abran.ui
+
+@derive(Copy)
+pub struct TooltipOptions {
+    /// Name it, and give the control the same name in `aria-describedby`, when it says more than the control.
+    pub id: view str = ""
+    pub below: bool = false
+}
+
+/// Shows `text`, and `keys` as key caps, beside the one control that `body` draws.
+pub fn tooltip<M: std.Storable>(mut v: web.View<M>, text: str, keys: [str], o: TooltipOptions = TooltipOptions {}, body: (mut web.View<M>) -> ()) {
+    v.span(class: "ui-tip") { v =>
+        body(mut v)
+        v.span(id: o.id, class: "ui-tooltip", role: "tooltip") { v =>
+            if o.below { v.attr("data-side", "bottom") }
+            v.text(text)
+            if !keys.is_empty() { key_caps(mut v, keys) }
+        }
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Caps { Neutral, Ghost, Outline }
+
+/// One cap for each key: `key_caps(mut v, ["Ctrl", "K"])`.
+pub fn key_caps<M: std.Storable>(mut v: web.View<M>, keys: [str], look: Caps = .Neutral) {
+    v.span(class: "ui-keys") { v =>
+        v.attr("data-variant", match look { .Neutral => "neutral", .Ghost => "ghost", .Outline => "outline" })
+        for key in keys { v.kbd { v => v.text(key) } }
+    }
+}

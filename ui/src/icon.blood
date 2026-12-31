@@ -12,6 +12,15 @@ pub fn outline(paths: [str], stroke: str = "2") -> web.Html {
     web.Html.trusted(out)
 }
 
+/// The same icon drawn as elements, for what a site draws in the browser. `web.Html` gets a `<span>` around it there.
+pub fn draw_outline<M: std.Storable>(mut v: web.View<M>, paths: [str], stroke: str = "2") {
+    v.el("svg") { v =>
+        for a in [("width", "24"), ("height", "24"), ("viewBox", "0 0 24 24"), ("fill", "none"), ("stroke", "currentColor"), ("stroke-linecap", "round"), ("stroke-linejoin", "round"), ("aria-hidden", "true")] { v.attr(a.0, a.1) }
+        v.attr("stroke-width", stroke)
+        for d in paths { v.el("path") { v => v.attr("d", d) } }
+    }
+}
+
 pub fn Icon.svg(i: Icon) -> web.Html {
     match i {
         .Menu => outline(["M4 6l16 0", "M4 12l16 0", "M4 18l16 0"]),

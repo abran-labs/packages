@@ -1,0 +1,100 @@
+namespace abran.ui
+
+pub struct Input {
+    /// Needed inside a `field`, to tie the label to it.
+    pub id: str = ""
+    pub name: str = ""
+    /// The `type` of the `<input>`, or "textarea".
+    pub kind: str = "text"
+    pub value: str = ""
+    pub placeholder: str = ""
+    /// For screen readers, when there is no `field` around it.
+    pub label: str = ""
+    pub size: Size = .Normal
+    pub disabled: bool = false
+    /// Before the text.
+    pub icon: Option<web.Html> = .None
+}
+
+pub struct Field {
+    pub label: str
+    pub hint: str = ""
+    /// Marks the input invalid and replaces the hint.
+    pub error: str = ""
+}
+
+/// A named input with a line of help. `body` adds attributes and events to the input itself, or is `{ _v => }`.
+pub fn field<M: std.Storable>(mut v: web.View<M>, f: Field, i: Input, body: (mut web.View<M>) -> ()) {
+    field_with(mut v, f, i, body) { _v => () }
+}
+
+/// The same with something after the text, such as a small `icon_button`.
+pub fn field_with<M: std.Storable>(mut v: web.View<M>, f: Field, i: Input, body: (mut web.View<M>) -> (), trailing: (mut web.View<M>) -> ()) {
+    let note = if f.error.is_empty() { f.hint } else { f.error }
+    v.div(class: "ui-field") { v =>
+        v.label(class: "ui-field__label") { v =>
+            v.attr("for", i.id)
+            v.text(f.label)
+        }
+        input_with(mut v, i, { v =>
+            if !note.is_empty() { v.attr("aria-describedby", "${i.id}-note") }
+            if !f.error.is_empty() { v.attr("aria-invalid", "true") }
+            body(mut v)
+        }, trailing)
+        if !note.is_empty() {
+            v.p(class: if f.error.is_empty() { "ui-field__hint" } else { "ui-field__error" }) { v =>
+                v.attr("id", "${i.id}-note")
+                v.text(note)
+            }
+        }
+    }
+}
+
+pub fn input<M: std.Storable>(mut v: web.View<M>, i: Input, body: (mut web.View<M>) -> ()) {
+    input_with(mut v, i, body) { _v => () }
+}
+
+pub fn input_with<M: std.Storable>(mut v: web.View<M>, i: Input, body: (mut web.View<M>) -> (), trailing: (mut web.View<M>) -> ()) {
+    let area = i.kind == "textarea"
+    v.div(class: "ui-input") { v =>
+        if !area { v.attr("data-size", i.size.attr()) }
+        if i.icon is .Some(icon) { v.html(icon) }
+        v.el(if area { "textarea" } else { "input" }, id: i.id, label: i.label, disabled: i.disabled) { v =>
+            if !area { v.attr("type", i.kind) }
+            if !i.name.is_empty() { v.attr("name", i.name) }
+            if !i.placeholder.is_empty() { v.attr("placeholder", i.placeholder) }
+            body(mut v)
+            if area { v.text(i.value) } else if !i.value.is_empty() { v.attr("value", i.value) }
+        }
+        trailing(mut v)
+    }
+}
+
+@derive(Copy)
+pub struct SwitchOptions {
+    pub on: bool = false
+    pub disabled: bool = false
+    pub name: view str = ""
+}
+
+/// A native checkbox, so it works in a form and without scripts. `body` adds attributes and events to it, and an
+/// `aria-label` when `text` is empty.
+pub fn switch<M: std.Storable>(mut v: web.View<M>, text: str, o: SwitchOptions = SwitchOptions {}, body: (mut web.View<M>) -> ()) {
+    if text.is_empty() {
+        switch_box(mut v, o, body)
+    } else {
+        v.label(class: "ui-switch-label") { v =>
+            switch_box(mut v, o, body)
+            v.span { v => v.text(text) }
+        }
+    }
+}
+
+priv fn switch_box<M: std.Storable>(mut v: web.View<M>, o: SwitchOptions, body: (mut web.View<M>) -> ()) {
+    v.el("input", class: "ui-switch", role: "switch", disabled: o.disabled) { v =>
+        v.attr("type", "checkbox")
+        if !o.name.is_empty() { v.attr("name", o.name.to_owned()) }
+        if o.on { v.attr("checked", "") }
+        body(mut v)
+    }
+}

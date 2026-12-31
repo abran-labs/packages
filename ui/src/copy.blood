@@ -1,0 +1,76 @@
+namespace abran.ui
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct CopyProps {
+    pub text: str
+    pub label: str
+    pub variant: Variant
+    pub size: Size
+    /// The "Copy" label in the head of a code block, instead of an icon.
+    pub words: bool
+}
+
+@derive(Copy, Eq, Show)
+pub enum Copied { Idle, Copied, Failed }
+
+@derive(Eq, Show)
+pub struct CopyState { pub p: CopyProps, pub state: Copied }
+
+@derive(Copy, Eq, Show)
+pub enum CopyMsg { Copy, Done(bool), Reset }
+
+priv fn Copied.attr(s: Copied) -> str { match s { .Idle => "idle", .Copied => "copied", .Failed => "failed" } }
+
+priv fn copy_init(move p: CopyProps) -> CopyState { CopyState { p: move p, state: .Idle } }
+
+priv fn copy_draw(s: CopyState, mut v: web.View<CopyMsg>) {
+    if s.p.words {
+        v.el("button", class: "ui-code__copy", label: s.p.label) { v =>
+            v.attr("type", "button")
+            v.attr("data-state", s.state.attr())
+            v.on_click(.Copy)
+            v.span(decorative: true) { v =>
+                for word in [("idle", "Copy"), ("copied", "Copied"), ("failed", "Failed")] {
+                    v.span { v => v.attr("data-label", word.0); v.text(word.1) }
+                }
+            }
+        }
+    } else {
+        icon_button(mut v, s.p.label, variant: s.p.variant, size: s.p.size) { v =>
+            v.attr("data-state", s.state.attr())
+            v.on_click(.Copy)
+            let paths: Vec<str> = match s.state {
+                .Idle => ["M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666", "M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"],
+                .Copied => ["M5 12l5 5l10 -10"],
+                .Failed => ["M18 6l-12 12", "M6 6l12 12"],
+            }
+            draw_outline(mut v, paths, "1.8")
+        }
+    }
+    v.span(class: "ui-copy-status", role: "status") { v =>
+        v.text(match s.state { .Idle => "", .Copied => "Copied", .Failed => "Couldn't copy" })
+    }
+}
+
+priv fn copy_on(mut s: CopyState, move msg: CopyMsg, mut c: web.Cmds<CopyMsg>) {
+    match msg {
+        .Copy => { c.skip_draw(); c.clipboard_write(s.p.text, reply_key: "copy") },
+        .Done(ok) => s.state = if ok { .Copied } else { .Failed },
+        .Reset => s.state = .Idle,
+    }
+}
+
+priv fn copy_listen(s: CopyState, mut sub: web.Subs<CopyMsg>) {
+    sub.clipboard("copy") { ok => .Done(ok) }
+    // "Failed" stays until the next try.
+    if s.state is .Copied { sub.after("reset", std.time.millis(1600), .Reset) }
+}
+
+pub fn copy_app() -> web.App<CopyState, CopyMsg, CopyProps> {
+    web.App.from("ui-copy", copy_init, copy_draw, copy_on).listen(copy_listen)
+}
+
+/// Copies `text` and shows that it did. A ghost button, unless `o` says otherwise.
+pub fn copy_button<M: std.Storable>(mut v: web.View<M>, text: str, label: str, wasm: str, o: ButtonOptions = ButtonOptions { variant: .Ghost }) {
+    v.mount(copy_app().with(CopyProps { text: text.clone(), label: label.clone(), variant: o.variant, size: o.size, words: false }), tag: "span", class: "ui-copy", src: wasm)
+}

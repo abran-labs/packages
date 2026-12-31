@@ -1,7 +1,21 @@
 namespace abran.ui
 
-@derive(Copy, Eq, Show)
-pub enum Variant { Neutral, Accent, Contrast, Danger, Warning, Outline, Ghost, GhostMuted, GhostFaint, GhostDanger }
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub enum Variant {
+    @std.Default(default)
+    Neutral
+    Accent
+    Contrast
+    Danger
+    Warning
+    Outline
+    Ghost
+    GhostMuted
+    GhostFaint
+    GhostDanger
+    /// Busy, and takes no clicks.
+    Loading
+}
 
 priv fn Variant.attr(x: Variant) -> str {
     match x {
@@ -15,13 +29,20 @@ priv fn Variant.attr(x: Variant) -> str {
         .GhostMuted => "ghost-muted",
         .GhostFaint => "ghost-faint",
         .GhostDanger => "ghost-danger",
+        .Loading => "loading",
     }
 }
 
-@derive(Copy, Eq, Show)
-pub enum Size { Small, Normal, Large }
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub enum Size {
+    Small
+    @std.Default(default)
+    Normal
+    Large
+}
 
-priv fn Size.attr(s: Size) -> str {
+/// The value of `data-size`.
+pub fn Size.attr(s: Size) -> str {
     match s { .Small => "small", .Normal => "normal", .Large => "large" }
 }
 
@@ -30,13 +51,15 @@ pub struct ButtonOptions {
     pub variant: Variant = .Neutral
     pub size: Size = .Normal
     pub disabled: bool = false
+    /// Sends the form it is in, or the one its `form` attribute names.
+    pub submit: bool = false
 }
 
 /// `body` adds the label, and first any attribute or event:
 /// `abran.ui.button(mut v, variant: .Accent) { v => v.on_click(.Save); v.text("Save") }`.
 pub fn button<M: std.Storable>(mut v: web.View<M>, o: ButtonOptions = ButtonOptions {}, body: (mut web.View<M>) -> ()) {
     v.el("button", class: "ui-button", disabled: o.disabled) { v =>
-        v.attr("type", "button")
+        v.attr("type", if o.submit { "submit" } else { "button" })
         look(mut v, o)
         body(mut v)
     }
@@ -53,4 +76,14 @@ pub fn button_link<M: std.Storable>(mut v: web.View<M>, href: str, o: ButtonOpti
 priv fn look<M: std.Storable>(mut v: web.View<M>, o: ButtonOptions) {
     v.attr("data-variant", o.variant.attr())
     v.attr("data-size", o.size.attr())
+    if o.variant is .Loading { v.attr("aria-busy", "true") }
+}
+
+/// A square button with only an icon. `label` says what it does.
+pub fn icon_button<M: std.Storable>(mut v: web.View<M>, label: str, o: ButtonOptions = ButtonOptions {}, body: (mut web.View<M>) -> ()) {
+    v.el("button", class: "ui-icon-button", label: label, disabled: o.disabled) { v =>
+        v.attr("type", if o.submit { "submit" } else { "button" })
+        look(mut v, o)
+        body(mut v)
+    }
 }
