@@ -1460,7 +1460,19 @@ dialog.ui-sheet:not([open])::backdrop {
 
 /* Covers the browser's broken-picture sign. A picture that loads has no ::after. */
 img.ui-avatar[data-initials] {
+  --avatar-size: 40px;
   position: relative;
+  /* With a plain width and height, browsers draw a frame around a broken picture. */
+  width: auto;
+  min-width: var(--avatar-size);
+  max-width: var(--avatar-size);
+  height: auto;
+  min-height: var(--avatar-size);
+  max-height: var(--avatar-size);
+}
+
+.ui-account-trigger > img.ui-avatar[data-initials] {
+  --avatar-size: 100%;
 }
 
 img.ui-avatar[data-initials]::after {
