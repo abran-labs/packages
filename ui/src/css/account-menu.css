@@ -24,6 +24,22 @@
   object-fit: cover;
 }
 
+/* Covers the browser's broken-picture sign. A picture that loads has no ::after. */
+img.ui-avatar[data-initials] {
+  position: relative;
+}
+
+img.ui-avatar[data-initials]::after {
+  content: attr(data-initials);
+  content: attr(data-initials) / "";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ui-muted);
+}
+
 .ui-account-trigger {
   position: relative;
   display: inline-flex;

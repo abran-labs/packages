@@ -54,6 +54,27 @@ dialog.ui-sheet:not([open]) {
 
 dialog.ui-sheet::backdrop {
   background: rgb(0 0 0 / 0.6);
+  animation: ui-fade-in 500ms ease;
+}
+
+html:has(> body dialog.ui-sheet[open]) {
+  overflow: hidden;
+}
+
+/* A closed dialog stays in view until it has slid out. */
+dialog.ui-sheet,
+dialog.ui-sheet::backdrop {
+  transition:
+    display 300ms allow-discrete,
+    overlay 300ms allow-discrete;
+}
+
+dialog.ui-sheet:not([open]) {
+  animation: ui-sheet-out 300ms ease forwards;
+}
+
+dialog.ui-sheet:not([open])::backdrop {
+  animation: ui-fade-out 300ms ease forwards;
 }
 
 .ui-sheet__head {
@@ -217,5 +238,11 @@ dialog.ui-sheet::backdrop {
   .ui-sheet-scrim,
   .ui-sheet-scrim[data-state="closed"] {
     animation: none;
+  }
+
+  dialog.ui-sheet:is([open], :not([open])),
+  dialog.ui-sheet:is([open], :not([open]))::backdrop {
+    animation: none;
+    transition: none;
   }
 }
