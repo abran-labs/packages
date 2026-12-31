@@ -13,6 +13,20 @@ The shared look of the AbranLabs websites. The contract is class names (`.ui-*`)
 
 A new CSS file or module also goes in the lists at the top of `scripts/build.ts`, and a React one in `src/react/index.ts`.
 
+## The Blood version
+
+`package.blood` is `abran.ui`, for sites built with `blood-web`. Its code is `src/*.blood`, and `gallery/*.blood` is its demo page. Run everything from the root of the repository:
+
+```sh
+blood run abran.ui.generate.main   # after any change in src/css, themes or assets
+blood check && blood lint && blood test
+mkdir -p target
+blood build abran.ui.gallery.bw_call -o target/gallery.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
+blood run abran.ui.gallery.main    # writes target/gallery
+```
+
+Blood can't read a package's files at build time, so `src/generated/` holds the stylesheet, themes and fonts as Blood code. Commit it, and never edit it by hand. A test fails when it is out of date. `package.blood`, `gallery/package.blood` and `assets/blood-web/` must come from the same `blood-web` commit.
+
 ## See it
 
 ```sh

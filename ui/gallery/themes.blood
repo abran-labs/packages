@@ -1,0 +1,109 @@
+/// The page's body: every theme on a panel, and a menu to switch between them.
+namespace abran.ui.gallery
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Props { pub page: u64 = 0, pub theme: abran.ui.Theme = .Nova }
+
+priv const CHECK: str = r#"<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.53564 8.17857L6.39279 11.75L12.4642 4.25"/></svg>"#
+
+@derive(Copy, Eq, Show)
+pub enum Msg { Use(abran.ui.Theme) }
+
+priv struct Page { path: str, title: str, heading: str, lead: str }
+
+priv fn pages() -> Vec<Page> {
+    [
+        Page { path: "/", title: "Themes", heading: "One look for every site", lead: "Pick a theme. Everything on the page follows it." },
+        Page { path: "/shell/", title: "Shell", heading: "Shell", lead: "The bar, profile menu, phone drawer and footer around every page." },
+        Page { path: "/controls/", title: "Controls", heading: "Controls", lead: "Buttons, menus, fields and dialogs." },
+        Page { path: "/surfaces/", title: "Surfaces", heading: "Surfaces", lead: "Square, see-through panels, tables and code." },
+    ]
+}
+
+priv fn init(move p: Props) -> Props { p }
+
+priv fn on(mut s: Props, move msg: Msg, mut c: web.Cmds<Msg>) {
+    match msg {
+        .Use(theme) => { s.theme = theme; abran.ui.set_theme(mut c, theme) },
+    }
+}
+
+priv fn draw(s: Props, mut v: web.View<Msg>) {
+    let all = pages()
+    let page = all[s.page]
+    v.div(class: "g-intro") { v =>
+        v.div { v =>
+            v.h1(class: if s.page == 0 { "ui-wordmark" } else { "" }) { v => v.text(page.heading) }
+            v.p { v => v.text(page.lead) }
+        }
+        picker(s.theme, mut v)
+    }
+    v.div(class: "g-themes") { v =>
+        for theme in abran.ui.Theme.all() { card(theme, theme == s.theme, mut v) }
+    }
+}
+
+priv fn picker(current: abran.ui.Theme, mut v: web.View<Msg>) {
+    v.div { v =>
+        abran.ui.button(mut v, size: .Large) { v =>
+            v.attr("aria-haspopup", "menu")
+            v.attr("popovertarget", "themes")
+            v.leaf("span", class: "g-dot")
+            v.text(current.label())
+        }
+        v.div(id: "themes", class: "ui-menu g-menu", role: "menu", label: "Theme") { v =>
+            v.attr("popover", "")
+            for theme in abran.ui.Theme.all() {
+                v.el("button", class: "ui-menu__item", role: "menuitemradio", autofocus: theme == .Nova) { v =>
+                    v.attr("type", "button")
+                    v.attr("aria-checked", if theme == current { "true" } else { "false" })
+                    v.attr("popovertarget", "themes")
+                    v.on_click(.Use(theme))
+                    v.span(class: "g-dot") { v => v.attr("data-ui-theme", theme.name()) }
+                    v.text(theme.label())
+                    v.span(class: "ui-menu__indicator") { v => v.html(web.Html.trusted(CHECK)) }
+                }
+            }
+        }
+    }
+}
+
+priv fn card(theme: abran.ui.Theme, active: bool, mut v: web.View<Msg>) {
+    abran.ui.panel(mut v) { v =>
+        v.class("g-theme")
+        v.attr("data-ui-theme", theme.name())
+        v.div { v =>
+            v.h2(class: "ui-wordmark") { v => v.text(theme.label()) }
+            v.p { v => v.text(theme.description()) }
+        }
+        v.ul(class: "g-swatches", label: "Colours") { v =>
+            for name in ["primary", "primary-text", "accent", "accent-foreground"] {
+                v.li { v =>
+                    v.attr("style", "background:var(--ui-$name)")
+                    v.attr("title", "--ui-$name")
+                }
+            }
+        }
+        v.div(class: "g-theme__foot") { v =>
+            v.code { v => v.text(theme.name()) }
+            abran.ui.button(mut v, variant: if active { .Neutral } else { .Accent }) { v =>
+                v.attr("aria-pressed", if active { "true" } else { "false" })
+                v.attr("aria-label", "Use ${theme.label()}")
+                v.on_click(.Use(theme))
+                v.text(if active { "In use" } else { "Use" })
+            }
+        }
+    }
+}
+
+priv fn app() -> web.App<Props, Msg, Props> { web.App.from("gallery", init, draw, on) }
+
+priv fn mounts(mut m: web.Mounts) {
+    abran.ui.mounts(mut m)
+    m.mount_prod(app())
+}
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_all_prod(mounts, op, h, arg, input, mut out)
+}

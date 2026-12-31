@@ -117,3 +117,18 @@
 .g-stage > * + * {
   border-top: 0;
 }
+
+.g-menu[popover] {
+  position: fixed;
+  position-area: bottom span-left;
+  margin: 4px 0 0;
+  border: 0;
+}
+
+.g-menu[popover]:not(:popover-open) {
+  display: none;
+}
+
+.g-menu [aria-checked="false"] > .ui-menu__indicator {
+  visibility: hidden;
+}

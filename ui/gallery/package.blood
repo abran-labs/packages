@@ -1,0 +1,12 @@
+/// The demo page. `main` writes the site and `bw_call` is its WebAssembly.
+Package {
+    name: "abran.ui.gallery"
+    entry: "abran.ui.gallery.main"
+    caps: [.Fs, .Stdio]
+    ffi: Ffi { symbols: ["bw_call"] }
+    deps: [
+        Dep { name: "abran.ui" }
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "7fa7b4e35525c610d31d289cbc2b05f0baa4982f", path: "pkg/web" } }
+        Dep { name: "web.build", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "7fa7b4e35525c610d31d289cbc2b05f0baa4982f", path: "pkg/web/build" }, caps: [.Fs, .Stdio] }
+    ]
+}

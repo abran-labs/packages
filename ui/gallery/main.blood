@@ -1,0 +1,91 @@
+/// Builds the demo into `target/gallery`, each page as a guest and, under `/user/`, signed in.
+namespace abran.ui.gallery
+
+priv const OUT: str = "target/gallery"
+priv const WASM: str = "target/gallery.wasm"
+priv const THEME: abran.ui.Theme = .Blood
+
+priv fn footer_content() -> abran.ui.Footer {
+    abran.ui.Footer {
+        copyright: "© 2026 Abran Labs",
+        note: "MIT licensed",
+        note_href: "https://opensource.org/license/mit",
+        links: [abran.ui.Link.new("Blood", "https://blood-lang.org")],
+        socials: [
+            abran.ui.Social { icon: .Github, label: "GitHub", href: "https://github.com/abran-labs" },
+            abran.ui.Social { icon: .X, label: "X", href: "https://x.com/AbranLabs" },
+            abran.ui.Social { icon: .Youtube, label: "YouTube", href: "https://www.youtube.com/channel/UC0hfIt7GFnGCer6tYnYsCag" },
+            abran.ui.Social { icon: .Roblox, label: "Roblox", href: "https://www.roblox.com/users/2373175020" },
+            abran.ui.Social { icon: .Discord, label: "Discord", href: "https://discord.com/users/563879454493900821" },
+        ],
+    }
+}
+
+priv fn header_content(root: str, path: str, wasm: str) -> abran.ui.Header {
+    let links = [abran.ui.Link.new(page.title, "$root${page.path}") for page in pages()]
+    if root.is_empty() {
+        return abran.ui.Header { links, path: path.clone(), login: abran.ui.Link.new("Log in", "/user$path"), wasm: wasm.clone() }
+    }
+    abran.ui.Header {
+        links,
+        path: "$root$path",
+        user: .Some(abran.ui.User { name: "Suna", username: "SunaRBX", avatar: "/avatar.svg" }),
+        rows: [
+            abran.ui.Row {
+                label: "Claude Code connected", href: "#agent", online: true,
+                icon: abran.ui.outline(["M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5", "M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5", "M3 21l2.5 -2.5", "M18.5 5.5l2.5 -2.5", "M10 11l-2 2", "M13 14l-2 2"]),
+            },
+            abran.ui.Row {
+                label: "Admin", href: "#admin",
+                icon: abran.ui.outline(["M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3", "M11 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M12 12l0 2.5"]),
+            },
+            abran.ui.Row {
+                label: "Log out", href: path.clone(),
+                icon: abran.ui.outline(["M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2", "M9 12h12l-3 -3", "M18 15l3 -3"]),
+            },
+        ],
+        wasm: wasm.clone(),
+    }
+}
+
+priv fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let site = web.build.Site.new(OUT)
+    site.clean = true
+    site.public_dir = "ui/gallery/public"
+    let assets = abran.ui.publish { name, move bytes => site.add_asset_bytes(name, move bytes) }
+    let css = site.add_asset("gallery.css", "ui/gallery/gallery.css")?
+    let wasm = site.add_asset("gallery.wasm", WASM)?
+
+    let all = pages()
+    for root in ["", "/user"] {
+        for i in 0..all.len() {
+            let path = all[i].path
+            let title = "${all[i].title} | AbranLabs UI"
+            let head = web.Head {
+                title,
+                description: "The shared look of the AbranLabs websites.",
+                icons: web.Icons { svg: "/favicon.svg" },
+                ..assets.head()
+            }
+            head.styles.push(css.clone())
+            let header = header_content(root, path, wasm)
+            site.add_html("$root$path", abran.ui.page(head, THEME) { v =>
+                abran.ui.stars(mut v, THEME, wasm)
+                v.div(class: "g-page") { v =>
+                    abran.ui.header(mut v, header)
+                    v.mount(app().with(Props { page: i, theme: THEME }), tag: "main", class: "g-main", src: wasm)
+                    abran.ui.footer(mut v, footer_content())
+                }
+            })
+        }
+    }
+    std.sys.Stdio.write_out(site.build()?.format_table())?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { build()?; 0 } catch {
+            std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$path: $kind"); 1 },
+        }
+    }
+}

@@ -3,5 +3,6 @@ Workspace {
     members: [
         "ui",
         "ui/generate",
+        "ui/gallery",
     ]
 }
