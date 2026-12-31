@@ -24,3 +24,11 @@ test "initials come from the first two words" {
     assert initials("  Abran   Labs GmbH") == "AL"
     assert initials("Élodie Ångström") == "ÉÅ"
 }
+
+test "the closest link is the active one" {
+    let links = [Link.new("Home", "/user/"), Link.new("Docs", "/user/docs/")]
+    assert active_index(links, "/user/") == .Some(0)
+    assert active_index(links, "/user/docs/") == .Some(1)
+    assert active_index(links, "/user/docs/start/") == .Some(1)
+    assert active_index(links, "/other/") == .None
+}

@@ -22,11 +22,18 @@ pub fn Link.is_active(link: Link, path: str) -> bool {
     target != "/" && !link.exact && here.starts_with(target) && here.byte(target.len()) == '/'
 }
 
+/// The closest match, so a home page at `/user/` doesn't also claim `/user/docs/`.
 priv fn active_index(links: [Link], path: str) -> Option<u64> {
+    let best: Option<u64> = .None
+    let longest: u64 = 0
     for i in 0..links.len() {
-        if links[i].is_active(path) { return .Some(i) }
+        let length = without_slash(links[i].href).len()
+        if length > longest && links[i].is_active(path) {
+            best = .Some(i)
+            longest = length
+        }
     }
-    .None
+    best
 }
 
 @derive(Eq, Show, Default, web.Wire)
