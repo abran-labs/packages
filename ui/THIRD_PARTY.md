@@ -30,7 +30,7 @@ SOFTWARE.
 
 ## Fonts
 
-The files in `assets/fonts`, published as `dist/fonts`, keep their own licences:
+The files in `assets/fonts`, copied into `src/generated/fonts.blood`, keep their own licences:
 
 | Font | Licence |
 | --- | --- |
@@ -68,8 +68,4 @@ SOFTWARE.
 
 ## blood-web
 
-`assets/blood-web/blood-canvas2d.min.js` is copied unchanged from https://github.com/anomalyco/blood-web at commit `7fa7b4e35525c610d31d289cbc2b05f0baa4982f`. MIT, `assets/blood-web/LICENSE`.
-
-## Packages
-
-Installed as dependencies, not copied: Radix UI (MIT) and Tabler Icons (MIT) for the React version, and `blood-web` (MIT).
+`assets/blood-web/blood-canvas2d.min.js` is copied unchanged from https://github.com/anomalyco/blood-web at commit `7fa7b4e35525c610d31d289cbc2b05f0baa4982f`. MIT, `assets/blood-web/LICENSE`. The rest of `blood-web` is a dependency, not a copy.
