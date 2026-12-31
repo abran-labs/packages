@@ -25,6 +25,7 @@ Abran's older sites have their own copies of the `ui` look and don't use the pac
 3. Run `blood check && blood lint && blood test`, commit and push.
 4. Run `git tag NAME-vX.Y.Z && git push origin NAME-vX.Y.Z`. Never move a tag: projects lock its contents.
 5. Install it in an empty project and run `blood check` there.
+6. Run `gh release create NAME-vX.Y.Z --verify-tag --title "NAME X.Y.Z" --notes "..."` with a few plain bullets on what changed for sites using it.
 
 `skills/abran-packages` is the skill agents in other projects load to use these packages.
 
