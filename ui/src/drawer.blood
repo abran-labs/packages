@@ -12,7 +12,28 @@ pub struct DrawerState {
 }
 
 @derive(Copy, Eq, Show)
-pub enum DrawerMsg { Open, Down(bool), Beside, Close }
+pub enum DrawerMsg {
+    Open
+    Down(bool)
+    Beside
+    Close
+    /// Tab, and whether it goes backwards.
+    Tab(bool)
+    AtEnd(bool)
+    AtStart(bool)
+}
+
+/// What Tab stops at.
+priv const STOP: str = ":is(a[href], button, input, select, textarea, [tabindex=\"0\"]):not(:disabled, [tabindex=\"-1\"], [hidden] *)"
+
+/// The first or last stop of the open dialog, if it has the focus.
+priv fn focused_edge(last: bool) -> str {
+    if last {
+        "dialog[open] ${STOP}:focus:not(:has(${STOP}, ~ ${STOP}, ~ * ${STOP})):not(dialog[open] :has(~ ${STOP}, ~ * ${STOP}) *)"
+    } else {
+        "dialog[open] [data-edge=\"start\"]:focus, dialog[open] ${STOP}:focus:not(${STOP} *, ${STOP} ~ *, :has(${STOP}) ~ *):not(dialog[open] :is(${STOP} ~ *, :has(${STOP}) ~ *) *)"
+    }
+}
 
 priv fn drawer_init(move p: DrawerProps) -> DrawerState { DrawerState { parts: move p } }
 
@@ -32,6 +53,7 @@ priv fn drawer_client(s: DrawerState, mut v: web.View<DrawerMsg>) {
     }
     v.el("dialog", key: "dialog") { v =>
         v.on(web.POINTER_DOWN) { e => .Some(DrawerMsg.Down(is_beside(e))) }
+        v.on(web.KEY_DOWN) { e => if e.key == "Tab" { .Some(DrawerMsg.Tab(e.shift)) } else { .None } }
         v.on(web.CLICK) { e => if is_beside(e) { .Some(DrawerMsg.Beside) } else { .None } }
         if s.parts.links > 0 || !s.parts.rows.is_empty() {
             v.leaf("div")
@@ -61,11 +83,21 @@ priv fn drawer_on(mut s: DrawerState, move msg: DrawerMsg, mut c: web.Cmds<Drawe
         .Down(beside) => s.beside = beside,
         .Beside => if s.beside { c.close_dialog(dialog) },
         .Close => c.close_dialog(dialog),
+        // Tab goes round inside the dialog. From one edge the focus first jumps to the other one, and
+        // the browser then moves it one stop further.
+        .Tab(back) => c.measure(if back { "start" } else { "end" }, .Select(focused_edge(!back))),
+        .AtEnd(yes) => if yes { c.focus_target(.Select("dialog[open] [data-edge=\"start\"]"), prevent_scroll: true) },
+        .AtStart(yes) => if yes { c.focus_target(.Select("dialog[open] [data-edge=\"end\"]"), prevent_scroll: true) },
     }
 }
 
+priv fn drawer_listen(_s: DrawerState, mut sub: web.Subs<DrawerMsg>) {
+    sub.measured("end") { rect => .AtEnd(rect is .Some(_)) }
+    sub.measured("start") { rect => .AtStart(rect is .Some(_)) }
+}
+
 pub fn drawer_app() -> web.App<DrawerState, DrawerMsg, DrawerProps> {
-    web.App.from("ui-drawer", drawer_init, drawer_client, drawer_on)
+    web.App.from("ui-drawer", drawer_init, drawer_client, drawer_on).listen(drawer_listen)
 }
 
 /// Lets `drawer_app` run the element it is called in.
@@ -84,7 +116,7 @@ pub struct Drawer {
     pub left: bool = false
 }
 
-/// A panel from the side of the window. `trigger` adds the look and label of the button that opens it.
+/// A panel from the side of the window. It takes the theme around it. `trigger` adds the look and label of the button that opens it.
 /// `wasm` is for browsers without `commandfor`, such as Safari before 26.2. Leave it empty in an island
 /// of your own, or that island hears nothing from the drawer's content.
 pub fn drawer<M: std.Storable>(mut v: web.View<M>, d: Drawer, wasm: str, trigger: (mut web.View<M>) -> (), body: (mut web.View<M>) -> ()) {
@@ -115,7 +147,7 @@ priv fn drawer_frame<M: std.Storable>(
                 trigger(mut v)
             }
         }
-        v.el("dialog", id: id, class: "ui-sheet", autofocus: true, tab: .Skip) { v =>
+        v.el("dialog", id: id, class: "ui-sheet") { v =>
             v.attr("aria-label", label)
             v.attr("closedby", "any")
             body(mut v)
@@ -123,13 +155,19 @@ priv fn drawer_frame<M: std.Storable>(
                 v.attr("method", "dialog")
                 v.el("button", class: "ui-sheet__close", label: "Close menu") { v => v.html(Icon.Close.svg()) }
             }
+            dialog_end(mut v)
         }
     }
 }
 
+/// Where the focus jumps to when Shift+Tab leaves the first stop.
+priv fn dialog_end<M: std.Storable>(mut v: web.View<M>) {
+    v.span(tab: .Skip) { v => v.attr("data-edge", "end") }
+}
+
 priv fn drawer_title<M: std.Storable>(mut v: web.View<M>, title: str) {
     v.div(class: "ui-sheet__head") { v =>
-        v.h2(class: "ui-sheet__title") { v => v.text(title) }
+        v.h2(class: "ui-sheet__title", autofocus: true, tab: .Skip) { v => v.attr("data-edge", "start"); v.text(title) }
     }
 }
 

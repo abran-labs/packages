@@ -32,3 +32,35 @@ test "the closest link is the active one" {
     assert active_index(links, "/user/docs/start/") == .Some(1)
     assert active_index(links, "/other/") == .None
 }
+
+priv fn file_menu() -> Vec<MenuRow> {
+    [
+        MenuRow { label: "New file" },
+        MenuRow { label: "Disabled", disabled: true },
+        MenuRow { label: "Share", kind: .Sub },
+        MenuRow { label: "Copy link", inside: true },
+        MenuRow { label: "Send by email", inside: true },
+        MenuRow { kind: .Separator },
+        MenuRow { label: "Streamer mode", kind: .Switch },
+    ]
+}
+
+test "menu keys skip what can't be chosen, stop at the ends and stay in their submenu" {
+    let rows = file_menu()
+    assert menu_step(rows, .None, "ArrowDown") == .Some(0)
+    assert menu_step(rows, .None, "ArrowUp") == .Some(6)
+    assert menu_step(rows, .Some(0), "ArrowDown") == .Some(2)
+    assert menu_step(rows, .Some(2), "ArrowDown") == .Some(6)
+    assert menu_step(rows, .Some(6), "ArrowDown") == .Some(6)
+    assert menu_step(rows, .Some(3), "End") == .Some(4)
+    assert menu_step(rows, .Some(4), "ArrowDown") == .Some(4)
+    assert menu_step([], .None, "Home") == .None
+}
+
+test "typing finds a row, and the same letter again finds the next" {
+    let rows = file_menu()
+    assert menu_find(rows, .Some(0), "s") == .Some(2)
+    assert menu_find(rows, .Some(2), "ss") == .Some(6)
+    assert menu_find(rows, .Some(2), "ST") == .Some(6)
+    assert menu_find(rows, .Some(0), "d") == .None
+}

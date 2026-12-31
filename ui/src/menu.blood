@@ -192,7 +192,7 @@ priv fn menu_draw(s: MenuState, mut v: web.View<MenuMsg>) {
         v.on(web.KEY_DOWN) { e => .Some(MenuMsg.Key(e.clone())) }
         if s.m.user is .Some(user) {
             v.class("ui-account-menu")
-            account_head(mut v, user)
+            account_head(mut v, user, false)
             v.div(class: "ui-account-menu__rows", role: "none") { v => menu_rows(s, mut v) }
         } else {
             menu_rows(s, mut v)
@@ -236,12 +236,17 @@ priv fn menu_row(s: MenuState, i: u64, mut v: web.View<MenuMsg>) {
     if row.kind is .Separator { v.leaf("div", class: "ui-menu__separator", role: "separator"); return }
     if row.kind is .Label { v.div(class: "ui-menu__label") { v => v.text(row.label) }; return }
     let role = match row.kind { .Check | .Switch => "menuitemcheckbox", .Radio => "menuitemradio", _ => "menuitem" }
-    v.el(if row.kind is .Link { "a" } else { "button" }, class: "ui-menu__item", role: role, tab: .Skip) { v =>
+    v.el(if row.kind is .Link { "a" } else { "button" }, class: "ui-menu__item", role: role) { v =>
         row_target(row, s.m.id, mut v)
         if s.m.user is .Some(_) { v.class("ui-account-menu__row") }
         v.attr("data-row", "$i")
         if row.danger { v.attr("data-variant", "danger") }
         if row.disabled { v.attr("aria-disabled", "true") }
+        match row.kind {
+            .Sub => { v.attr("aria-haspopup", "menu"); v.attr("aria-expanded", yes_no(s.sub == .Some(i))) },
+            .Switch | .Check | .Radio => v.attr("aria-checked", yes_no(row.on)),
+            _ => (),
+        }
         if s.hot == .Some(i) || (s.sub == .Some(i) && in_sub(s, i)) { v.attr("data-highlighted", "") }
         if !row.disabled {
             v.on(web.POINTER_MOVE) { e => if e.kind is .Mouse { .Some(MenuMsg.Over(i)) } else { .None } }
@@ -256,8 +261,6 @@ priv fn menu_row(s: MenuState, i: u64, mut v: web.View<MenuMsg>) {
         if !row.shortcut.is_empty() { v.span(class: "ui-menu__shortcut") { v => v.text(row.shortcut) } }
         match row.kind {
             .Sub => {
-                v.attr("aria-haspopup", "menu")
-                v.attr("aria-expanded", yes_no(s.sub == .Some(i)))
                 v.span(class: "ui-menu__chevron") { v =>
                     v.el("svg") { v =>
                         for a in [("width", "16"), ("height", "16"), ("viewBox", "0 0 16 16"), ("fill", "currentColor"), ("aria-hidden", "true")] { v.attr(a.0, a.1) }
@@ -266,11 +269,9 @@ priv fn menu_row(s: MenuState, i: u64, mut v: web.View<MenuMsg>) {
                 }
             },
             .Switch => {
-                v.attr("aria-checked", yes_no(row.on))
                 v.span(class: "ui-switch") { v => v.attr("data-state", if row.on { "checked" } else { "unchecked" }) }
             },
             .Check | .Radio => {
-                v.attr("aria-checked", yes_no(row.on))
                 v.span(class: "ui-menu__indicator") { v =>
                     v.el("svg") { v =>
                         for a in [("width", "14"), ("height", "14"), ("viewBox", "0 0 16 16"), ("fill", "none"), ("stroke", "currentColor"), ("stroke-linecap", "round"), ("stroke-linejoin", "round"), ("aria-hidden", "true")] { v.attr(a.0, a.1) }
@@ -368,7 +369,7 @@ priv fn choose(mut s: MenuState, i: u64, by_key: bool, mut c: web.Cmds<MenuMsg>)
 
 priv fn menu_on(mut s: MenuState, move msg: MenuMsg, mut c: web.Cmds<MenuMsg>) {
     match move msg {
-        .Press => { s.pressed = true; if s.open { menu_close(mut s, mut c) } else { menu_open(mut s, false, mut c) } },
+        .Press => { s.pressed = true; c.prevent_default(); if s.open { menu_close(mut s, mut c) } else { menu_open(mut s, false, mut c) } },
         .Click => if s.pressed { s.pressed = false; c.prevent_default() },
         .OpenByKey => { c.prevent_default(); menu_open(mut s, true, mut c) },
         .Toggled(open) => if open && !s.open { s.open = true; go_to(mut s, .None, mut c) } else if !open && s.open { let modal = s.m.user is .None; menu_closed(mut s, modal, mut c) },
@@ -401,6 +402,7 @@ priv fn is_said(row: MenuRow, said: str) -> Option<bool> {
 
 priv fn menu_key_down(mut s: MenuState, e: web.KeyEvent, mut c: web.Cmds<MenuMsg>) {
     if e.key == "Tab" { c.prevent_default(); return }
+    if e.key == "Escape" { c.prevent_default(); menu_close(mut s, mut c); return }
     if e.ctrl || e.alt || e.meta { return }
     let typing = !s.typed.is_empty()
     match e.key {

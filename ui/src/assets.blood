@@ -28,12 +28,14 @@ pub fn publish(put: (str, move Vec<u8>) -> str) -> Assets {
     }
 }
 
-/// The head every page starts from: `web.Head { title: "Docs", ..assets.head() }`.
-pub fn Assets.head(a: Assets) -> web.Head {
+/// The head every page starts from: `web.Head { title: "Docs", ..assets.head() }`. Pass `false` on a page without `stars`.
+pub fn Assets.head(a: Assets, stars: bool = true) -> web.Head {
+    let more: Vec<web.Head.Tag> = [web.Head.Tag.meta("theme-color", BACKGROUND)]
+    if stars { more.push(web.Head.Tag.script(a.canvas)) }
     web.Head {
         color_scheme: "dark",
         styles: [a.styles.clone()],
         preload_fonts: [a.font.clone()],
-        more: [web.Head.Tag.meta("theme-color", BACKGROUND), web.Head.Tag.script(a.canvas)],
+        more,
     }
 }

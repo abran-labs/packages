@@ -1,11 +1,16 @@
 namespace abran.ui
 
-/// The package's part of a site's `bw_call`, for `web.host.dispatch_all_prod`.
-pub fn mounts(mut m: web.Mounts) {
+/// What `stars` and `header` need. A site's WebAssembly holds only what its `bw_call` mounts.
+pub fn shell_mounts(mut m: web.Mounts) {
     m.mount_prod(stars_app())
     m.mount_prod(nav_app())
     m.mount_prod(drawer_app())
     m.mount_prod(sheet_row_app())
     m.mount_prod(menu_app())
+}
+
+/// The package's part of a site's `bw_call`, for `web.host.dispatch_all_prod`.
+pub fn mounts(mut m: web.Mounts) {
+    shell_mounts(mut m)
     m.mount_prod(copy_app())
 }

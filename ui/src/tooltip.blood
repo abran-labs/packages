@@ -8,6 +8,7 @@ pub struct TooltipOptions {
 }
 
 /// Shows `text`, and `keys` as key caps, beside the one control that `body` draws.
+/// It needs no script, but Escape only hides it on a page with a `nav`.
 pub fn tooltip<M: std.Storable>(mut v: web.View<M>, text: str, keys: [str], o: TooltipOptions = TooltipOptions {}, body: (mut web.View<M>) -> ()) {
     v.span(class: "ui-tip") { v =>
         body(mut v)

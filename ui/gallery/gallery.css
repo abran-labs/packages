@@ -18,7 +18,7 @@
   line-height: 24px;
 }
 
-.g-main p {
+.g-main p:where(:not(:is(.ui-dialog, .ui-menu, .ui-sheet) p)) {
   margin: 0;
   color: var(--ui-muted-foreground);
 }

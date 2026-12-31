@@ -64,6 +64,10 @@ pub enum NavMsg {
     Row(Option<web.Rect>)
     Label(Option<web.Rect>)
     Settled
+    /// Escape or Enter hides an open tooltip until the pointer or focus comes back to it.
+    Escape
+    Dismissed
+    Other
 }
 
 priv fn nav_init(move p: NavProps) -> NavState {
@@ -128,6 +132,14 @@ priv fn nav_on(mut s: NavState, move msg: NavMsg, mut c: web.Cmds<NavMsg>) {
                 c.set_attr(.Root, "data-measured", "moving")
             }
         },
+        .Escape => {
+            c.skip_draw()
+            c.set_attr_all(".ui-tip", "data-dismissed", "", doc: true)
+            // Measuring makes the browser apply the attribute before it goes again.
+            c.measure("dismissed", .Root)
+        },
+        .Dismissed => { c.skip_draw(); c.remove_attr_all(".ui-tip", "data-dismissed", doc: true) },
+        .Other => c.skip_draw(),
     }
 }
 
@@ -154,6 +166,8 @@ priv fn nav_listen(_s: NavState, mut sub: web.Subs<NavMsg>) {
     sub.measured("row") { rect => .Row(rect) }
     sub.measured("label") { rect => .Label(rect) }
     sub.frame("settled") { _e => .Settled }
+    sub.window_key("escape") { move e => match e.key.key { "Escape" | "Enter" => .Escape, _ => .Other } }
+    sub.measured("dismissed") { _rect => .Dismissed }
 }
 
 pub fn nav_app() -> web.App<NavState, NavMsg, NavProps> {

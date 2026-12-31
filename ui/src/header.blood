@@ -82,7 +82,7 @@ priv fn signed_in<M: std.Storable>(mut v: web.View<M>, h: Header, id: str, user:
         v.attr("aria-label", "Open menu for ${user.name}")
         account_trigger_body(mut v, user)
     }) { v =>
-        account_head(mut v, user)
+        account_head(mut v, user, true)
         drawer_links(mut v, h.links, h.path)
         v.div(class: "ui-sheet__foot ui-account-menu__rows") { v =>
             for row in h.rows { drawer_row(mut v, row, id, h.wasm) }
@@ -95,8 +95,10 @@ priv fn account_trigger_body<M: std.Storable>(mut v: web.View<M>, user: User) {
     v.span(class: "ui-account-trigger__badge") { v => draw_outline(mut v, ["M6 9l6 6l6 -6"]) }
 }
 
-priv fn account_head<M: std.Storable>(mut v: web.View<M>, user: User) {
-    v.div(class: "ui-account-menu__head") { v =>
+/// `starts`: a drawer that opens puts the focus here.
+priv fn account_head<M: std.Storable>(mut v: web.View<M>, user: User, starts: bool) {
+    v.div(class: "ui-account-menu__head", autofocus: starts, tab: if starts { .Skip } else { .Natural }) { v =>
+        if starts { v.attr("data-edge", "start") }
         avatar(mut v, user)
         v.div(class: "ui-account-menu__who") { v =>
             v.p(class: "ui-account-menu__name") { v => v.text(user.name) }

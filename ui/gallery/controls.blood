@@ -30,7 +30,7 @@ priv fn controls(wasm: str, mut v: web.View<()>) {
             abran.ui.switch(mut v, "") { v => v.attr("aria-label", "Without a label") }
         }
     }
-    dialogs(mut v)
+    dialogs(wasm, mut v)
 }
 
 priv fn buttons(wasm: str, mut v: web.View<()>) {
@@ -166,10 +166,10 @@ priv fn fields(mut v: web.View<()>) {
     }
 }
 
-priv fn dialogs(mut v: web.View<()>) {
+priv fn dialogs(wasm: str, mut v: web.View<()>) {
     group(mut v, "Dialogs") { v =>
         v.div(class: "g-row") { v =>
-            abran.ui.dialog(mut v, abran.ui.Dialog { id: "rename", title: "Rename project", description: "The link to the project stays the same.", starts_in_field: true }, { v =>
+            abran.ui.dialog(mut v, abran.ui.Dialog { id: "rename", title: "Rename project", description: "The link to the project stays the same.", starts_in_field: true }, wasm, { v =>
                 abran.ui.button(mut v) { v => abran.ui.opens(mut v, "rename"); v.text("Rename") }
             }) { v =>
                 v.el("form") { v =>
@@ -180,11 +180,11 @@ priv fn dialogs(mut v: web.View<()>) {
                     dialog_buttons(mut v, "rename", "Save", .Accent)
                 }
             }
-            abran.ui.dialog(mut v, abran.ui.Dialog { id: "delete", title: "Delete this project?", description: "You can't undo this." }, { v =>
+            abran.ui.dialog(mut v, abran.ui.Dialog { id: "delete", title: "Delete this project?", description: "You can't undo this." }, wasm, { v =>
                 abran.ui.button(mut v, variant: .Danger) { v => abran.ui.opens(mut v, "delete"); v.text("Delete project") }
             }) { v => dialog_buttons(mut v, "delete", "Delete", .Danger) }
-            long_dialog(mut v, "large", "Large", .Large)
-            long_dialog(mut v, "x-large", "X large", .XLarge)
+            long_dialog(mut v, "large", "Large", .Large, wasm)
+            long_dialog(mut v, "x-large", "X large", .XLarge, wasm)
         }
     }
 }
@@ -196,8 +196,8 @@ priv fn dialog_buttons(mut v: web.View<()>, id: str, action: str, variant: abran
     }
 }
 
-priv fn long_dialog(mut v: web.View<()>, id: str, title: str, size: abran.ui.DialogSize) {
-    abran.ui.dialog(mut v, abran.ui.Dialog { id: id.clone(), title: title.clone(), size }, { v =>
+priv fn long_dialog(mut v: web.View<()>, id: str, title: str, size: abran.ui.DialogSize, wasm: str) {
+    abran.ui.dialog(mut v, abran.ui.Dialog { id: id.clone(), title: title.clone(), size }, wasm, { v =>
         abran.ui.button(mut v, variant: .Outline) { v => abran.ui.opens(mut v, id); v.text(title) }
     }) { v =>
         abran.ui.dialog_body(mut v) { v =>
