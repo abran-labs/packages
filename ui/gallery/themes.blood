@@ -1,13 +1,11 @@
-/// The page's body: every theme on a panel, and a menu to switch between them.
+/// The Themes page: every theme on a panel with a button to use it.
 namespace abran.ui.gallery
 
 @derive(Copy, Eq, Show, Default, web.Wire)
-pub struct Props { pub page: u64 = 0, pub theme: abran.ui.Theme = .Nova }
-
-priv const CHECK: str = r#"<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.53564 8.17857L6.39279 11.75L12.4642 4.25"/></svg>"#
+pub struct Props { pub theme: abran.ui.Theme = .Nova }
 
 @derive(Copy, Eq, Show)
-pub enum Msg { Use(abran.ui.Theme) }
+pub enum Msg { Use(abran.ui.Theme), Now(abran.ui.Theme) }
 
 priv struct Page { path: str, title: str, heading: str, lead: str }
 
@@ -25,47 +23,16 @@ priv fn init(move p: Props) -> Props { p }
 priv fn on(mut s: Props, move msg: Msg, mut c: web.Cmds<Msg>) {
     match msg {
         .Use(theme) => { s.theme = theme; abran.ui.set_theme(mut c, theme) },
+        .Now(theme) => s.theme = theme,
     }
 }
 
 priv fn draw(s: Props, mut v: web.View<Msg>) {
-    let all = pages()
-    let page = all[s.page]
-    v.div(class: "g-intro") { v =>
-        v.div { v =>
-            v.h1(class: if s.page == 0 { "ui-wordmark" } else { "" }) { v => v.text(page.heading) }
-            v.p { v => v.text(page.lead) }
-        }
-        picker(s.theme, mut v)
-    }
-    v.div(class: "g-themes") { v =>
-        for theme in abran.ui.Theme.all() { card(theme, theme == s.theme, mut v) }
-    }
+    for theme in abran.ui.Theme.all() { card(theme, theme == s.theme, mut v) }
 }
 
-priv fn picker(current: abran.ui.Theme, mut v: web.View<Msg>) {
-    v.div { v =>
-        abran.ui.button(mut v, size: .Large) { v =>
-            v.attr("aria-haspopup", "menu")
-            v.attr("popovertarget", "themes")
-            v.leaf("span", class: "g-dot")
-            v.text(current.label())
-        }
-        v.div(id: "themes", class: "ui-menu g-menu", role: "menu", label: "Theme") { v =>
-            v.attr("popover", "")
-            for theme in abran.ui.Theme.all() {
-                v.el("button", class: "ui-menu__item", role: "menuitemradio", autofocus: theme == .Nova) { v =>
-                    v.attr("type", "button")
-                    v.attr("aria-checked", if theme == current { "true" } else { "false" })
-                    v.attr("popovertarget", "themes")
-                    v.on_click(.Use(theme))
-                    v.span(class: "g-dot") { v => v.attr("data-ui-theme", theme.name()) }
-                    v.text(theme.label())
-                    v.span(class: "ui-menu__indicator") { v => v.html(web.Html.trusted(CHECK)) }
-                }
-            }
-        }
-    }
+priv fn listen(_s: Props, mut sub: web.Subs<Msg>) {
+    sub.broadcast(abran.ui.THEME_TOPIC) { move name => .Now(abran.ui.Theme.from_name(name) ?? .Nova) }
 }
 
 priv fn card(theme: abran.ui.Theme, active: bool, mut v: web.View<Msg>) {
@@ -96,7 +63,7 @@ priv fn card(theme: abran.ui.Theme, active: bool, mut v: web.View<Msg>) {
     }
 }
 
-priv fn app() -> web.App<Props, Msg, Props> { web.App.from("gallery", init, draw, on) }
+priv fn app() -> web.App<Props, Msg, Props> { web.App.from("gallery", init, draw, on).listen(listen) }
 
 priv fn mounts(mut m: web.Mounts) {
     abran.ui.mounts(mut m)

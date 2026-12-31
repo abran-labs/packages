@@ -1,7 +1,6 @@
 /// Builds the demo into `target/gallery`, each page as a guest and, under `/user/`, signed in.
 namespace abran.ui.gallery
 
-priv const OUT: str = "target/gallery"
 priv const WASM: str = "target/gallery.wasm"
 priv const THEME: abran.ui.Theme = .Blood
 
@@ -48,8 +47,16 @@ priv fn header_content(root: str, path: str, wasm: str) -> abran.ui.Header {
     }
 }
 
-priv fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let site = web.build.Site.new(OUT)
+priv fn page_body(page: u64, address: str, wasm: str, mut v: web.View<()>) {
+    match page {
+        2 => controls(wasm, mut v),
+        3 => surfaces(address, wasm, mut v),
+        _ => v.mount(app().with(Props { theme: THEME }), class: "g-themes", src: wasm),
+    }
+}
+
+priv fn build(out: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let site = web.build.Site.new(out)
     site.clean = true
     site.public_dir = "ui/gallery/public"
     let assets = abran.ui.publish { name, move bytes => site.add_asset_bytes(name, move bytes) }
@@ -73,7 +80,16 @@ priv fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
                 abran.ui.stars(mut v, THEME, wasm)
                 v.div(class: "g-page") { v =>
                     abran.ui.header(mut v, header)
-                    v.mount(app().with(Props { page: i, theme: THEME }), tag: "main", class: "g-main", src: wasm)
+                    v.main(class: "g-main") { v =>
+                        v.div(class: "g-intro") { v =>
+                            v.div { v =>
+                                v.h1(class: if i == 0 { "ui-wordmark" } else { "" }) { v => v.text(all[i].heading) }
+                                v.p { v => v.text(all[i].lead) }
+                            }
+                            abran.ui.theme_picker(mut v, THEME, wasm)
+                        }
+                        page_body(i, "$root$path", wasm, mut v)
+                    }
                     abran.ui.footer(mut v, footer_content())
                 }
             })
@@ -84,7 +100,8 @@ priv fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
 
 pub fn main() -> u8 {
     provide { std.sys.Host } {
-        try { build()?; 0 } catch {
+        let args = std.os.args()
+        try { build(if args.is_empty() { "target/gallery" } else { args[0] })?; 0 } catch {
             std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$path: $kind"); 1 },
         }
     }

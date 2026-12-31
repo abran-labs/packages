@@ -2,7 +2,7 @@
 Package {
     name: "abran.ui.gallery"
     entry: "abran.ui.gallery.main"
-    caps: [.Fs, .Stdio]
+    caps: [.Env, .Fs, .Stdio]
     ffi: Ffi { symbols: ["bw_call"] }
     deps: [
         Dep { name: "abran.ui" }
