@@ -1,0 +1,135 @@
+.ui-nav {
+  --nav-gap: 12px;
+  --nav-pad: 4px;
+  --nav-size: 12px;
+  --nav-tracking: 0.14em;
+  --nav-speed: 300ms;
+  max-width: 100%;
+  pointer-events: auto;
+}
+
+.ui-nav__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nav-gap);
+  height: 32px;
+}
+
+/* Around an item and the separator before it, so both can be hidden at once. */
+.ui-nav__entry {
+  display: contents;
+}
+
+.ui-nav__separator {
+  color: color-mix(in oklab, var(--ui-border) 70%, transparent);
+  font-family: var(--ui-font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  user-select: none;
+}
+
+.ui-nav__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 0;
+  padding: 0 var(--nav-pad);
+  border: 0;
+  background: none;
+  color: var(--ui-muted-foreground);
+  font: 500 var(--nav-size) / 16px var(--ui-font-sans);
+  letter-spacing: var(--nav-tracking);
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 200ms;
+}
+
+.ui-nav__item:hover {
+  color: var(--ui-primary-text);
+}
+
+.ui-nav__item:is([aria-current="page"], [aria-pressed="true"]) {
+  color: var(--ui-foreground);
+}
+
+.ui-nav__item:focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 2px;
+}
+
+.ui-nav__label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+}
+
+/* The line sits under the label until the script has measured the row and its
+   sliding bar takes over. Without the script it stays here. */
+.ui-nav__bar,
+.ui-nav__row:not([data-measured]) .ui-nav__item:is([aria-current="page"], [aria-pressed="true"]) .ui-nav__label::after {
+  position: absolute;
+  bottom: 4px;
+  height: 1px;
+  border-radius: 999px;
+  background: var(--ui-primary);
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--ui-primary) 70%, transparent),
+    0 0 22px color-mix(in srgb, var(--ui-primary) 35%, transparent);
+  pointer-events: none;
+}
+
+.ui-nav__row:not([data-measured]) .ui-nav__item:is([aria-current="page"], [aria-pressed="true"]) .ui-nav__label::after {
+  content: "";
+  right: 0;
+  left: -2px;
+  width: max(14px, round(nearest, 100% - 8px, 1px));
+  margin-inline: auto;
+}
+
+.ui-nav__bar {
+  left: 0;
+  width: 0;
+  opacity: 0;
+}
+
+.ui-nav__row[data-measured="moving"] .ui-nav__bar {
+  transition:
+    left var(--nav-speed) cubic-bezier(0.22, 1, 0.36, 1),
+    width var(--nav-speed) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity var(--nav-speed) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ui-nav[data-density="compact"] {
+  --nav-speed: 200ms;
+}
+
+@media (max-width: 767.98px) {
+  .ui-nav[data-density="compact"] {
+    --nav-gap: 8px;
+    --nav-pad: 0;
+    --nav-size: 10px;
+    --nav-tracking: 0.06em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-nav__item,
+  .ui-nav__row[data-measured="moving"] .ui-nav__bar {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ui-nav__bar,
+  .ui-nav__row:not([data-measured]) .ui-nav__item .ui-nav__label::after {
+    background: CanvasText;
+  }
+}

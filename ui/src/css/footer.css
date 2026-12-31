@@ -1,0 +1,133 @@
+.ui-footer {
+  position: relative;
+  z-index: 1;
+  padding: 0 var(--ui-gutter) max(24px, env(safe-area-inset-bottom));
+  color: var(--ui-muted-foreground);
+  font-family: var(--ui-font-sans);
+}
+
+.ui-footer__rule {
+  width: 100%;
+  max-width: var(--ui-width);
+  height: 1px;
+  margin: 0 auto;
+  border: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--ui-muted) 78%, transparent),
+    transparent
+  );
+}
+
+.ui-footer__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 8px;
+  align-items: end;
+  width: 100%;
+  max-width: var(--ui-width);
+  margin-inline: auto;
+  padding-top: 28px;
+}
+
+.ui-footer__text {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ui-footer__text p {
+  margin: 0;
+}
+
+.ui-footer__text a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+/* No links and no socials: the two lines take the ends of one row. */
+.ui-footer__grid:not(:has(> .ui-footer__side)) > .ui-footer__text {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.ui-footer__side {
+  display: grid;
+  gap: 12px;
+  justify-items: end;
+}
+
+.ui-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.ui-footer__link {
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.16em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.ui-footer__socials {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.ui-footer__social {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  color: inherit;
+}
+
+.ui-footer__social svg {
+  display: block;
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+.ui-footer__link,
+.ui-footer__social,
+.ui-footer__text a {
+  transition: color 150ms;
+}
+
+.ui-footer__link:hover,
+.ui-footer__social:hover,
+.ui-footer__text a:hover {
+  color: var(--ui-foreground);
+}
+
+.ui-footer a:focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 2px;
+}
+
+@media (min-width: 640px) {
+  .ui-footer__grid {
+    column-gap: 24px;
+  }
+
+  .ui-footer__side,
+  .ui-footer__links {
+    gap: 16px;
+  }
+
+  .ui-footer__socials {
+    gap: 8px;
+  }
+}

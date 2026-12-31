@@ -16,12 +16,6 @@ body {
   );
 }
 
-/* The gutter already keeps the scrollbar's space, so the scroll lock of an
-   open dialog must not add it a second time. */
-html body[data-scroll-locked] {
-  margin-right: 0 !important;
-}
-
 ::selection {
   background: var(--ui-selection);
   color: var(--ui-foreground);
@@ -55,4 +49,15 @@ html body[data-scroll-locked] {
 html[data-session]:not([data-session="guest"]) [data-when="guest"],
 html[data-session="guest"] [data-when="user"] {
   display: none !important;
+}
+
+.ui-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

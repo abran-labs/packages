@@ -1,0 +1,66 @@
+/* The bar and the account cluster share one 40px row. --ui-header-top alone
+   sets how far down the page that row is. */
+:root {
+  --ui-header-top: 24px;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --ui-header-top: 40px;
+  }
+}
+
+/* The height stays 64px wherever the row is, so page content never moves.
+   No transform, filter or backdrop-filter here: the fixed cluster would then
+   follow the header instead of the window. */
+.ui-header {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  height: 64px;
+  padding: var(--ui-header-top) var(--ui-gutter) 0;
+  pointer-events: none;
+}
+
+.ui-header__row {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: var(--ui-width);
+  height: 40px;
+  margin-inline: auto;
+}
+
+.ui-header__account {
+  position: fixed;
+  z-index: 30;
+  top: var(--ui-header-top);
+  right: max(var(--ui-gutter), calc((100% - var(--ui-width)) / 2));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  pointer-events: auto;
+}
+
+.ui-header[data-account="static"] .ui-header__account {
+  position: absolute;
+}
+
+.ui-header[data-nav="always"] {
+  --ui-header-top: 40px;
+}
+
+/* One of the two is shown: a drawer on phones, a bar and a menu from 768px. */
+@media (min-width: 768px) {
+  .ui-phone-only {
+    display: none;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .ui-desktop-only,
+  .ui-header:not([data-nav="always"]) .ui-nav {
+    display: none;
+  }
+}

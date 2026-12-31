@@ -1,0 +1,28 @@
+.ui-stars {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100vh;
+  pointer-events: none;
+  opacity: var(--ui-stars-opacity, 0.56);
+  transition: opacity 200ms ease;
+}
+
+@supports (height: 100lvh) {
+  .ui-stars {
+    height: 100lvh;
+  }
+}
+
+.ui-stars[data-dimmed] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-stars {
+    transition: none;
+  }
+}

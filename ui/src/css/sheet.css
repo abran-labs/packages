@@ -1,0 +1,221 @@
+/* A Radix dialog, or <dialog class="ui-sheet"> on a page without React. */
+.ui-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(0 0 0 / 0.6);
+  animation: ui-fade-in 500ms ease;
+}
+
+.ui-sheet-scrim[data-state="closed"] {
+  animation: ui-fade-out 300ms ease forwards;
+}
+
+.ui-sheet {
+  position: fixed;
+  z-index: 50;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(100vw, 320px);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: solid var(--ui-border);
+  border-width: 0 0 0 1px;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-family: var(--ui-font-sans);
+  outline: none;
+  --sheet-from: 100%;
+  animation: ui-sheet-in 500ms ease;
+}
+
+.ui-sheet[data-side="left"] {
+  right: auto;
+  left: 0;
+  border-width: 0 1px 0 0;
+  --sheet-from: -100%;
+}
+
+.ui-sheet[data-state="closed"] {
+  animation: ui-sheet-out 300ms ease forwards;
+}
+
+dialog.ui-sheet:not([open]) {
+  display: none;
+}
+
+dialog.ui-sheet::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.ui-sheet__head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  box-sizing: border-box;
+  height: 56px;
+  padding: 0 48px 0 20px;
+  border-bottom: 1px solid color-mix(in oklab, var(--ui-border) 60%, transparent);
+}
+
+.ui-sheet__title {
+  margin: 0;
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.ui-sheet__close {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+  transition: color 150ms;
+}
+
+.ui-sheet__close:hover {
+  color: var(--ui-foreground);
+}
+
+.ui-sheet__close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ui-sheet__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ui-sheet__link {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--ui-muted-foreground);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-decoration: none;
+  transition:
+    color 150ms,
+    background-color 150ms;
+}
+
+.ui-sheet__link:hover {
+  background: color-mix(in oklab, var(--ui-accent) 60%, transparent);
+  color: var(--ui-foreground);
+}
+
+.ui-sheet__link[aria-current="page"] {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+.ui-sheet__foot {
+  flex-shrink: 0;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid color-mix(in oklab, var(--ui-border) 60%, transparent);
+}
+
+.ui-sheet__foot > .ui-button {
+  width: 100%;
+}
+
+:is(.ui-sheet__close, .ui-sheet__link):focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: -2px;
+}
+
+.ui-sheet-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: none;
+  color: var(--ui-foreground);
+  cursor: pointer;
+}
+
+.ui-sheet-trigger:is(:hover, [data-state="open"]) {
+  background: var(--ui-hover);
+}
+
+.ui-sheet-trigger:active {
+  background: var(--ui-pressed);
+}
+
+.ui-sheet-trigger:focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 2px;
+}
+
+.ui-sheet-trigger svg {
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes ui-sheet-in {
+  from {
+    transform: translateX(var(--sheet-from));
+  }
+}
+
+@keyframes ui-sheet-out {
+  to {
+    transform: translateX(var(--sheet-from));
+  }
+}
+
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-sheet,
+  .ui-sheet[data-state="closed"],
+  .ui-sheet-scrim,
+  .ui-sheet-scrim[data-state="closed"] {
+    animation: none;
+  }
+}
