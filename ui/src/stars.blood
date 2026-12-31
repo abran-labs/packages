@@ -2,8 +2,8 @@ namespace abran.ui
 
 /// Radians per millisecond: about 13 minutes a turn.
 priv const ROTATION_SPEED: f64 = 0.000008
-/// About 30 a second is plenty for this slow movement.
-priv const FRAME_MS: f64 = 33.0
+/// Every frame up to 144 Hz, every second one at 240 Hz. Slower than the screen looks jerky.
+priv const FRAME_MS: f64 = 6.5
 priv const DENSITY: f64 = 0.00029
 priv const TWINKLE_SHARE: f64 = 0.4
 priv const MAX_STARS: f64 = 1150.0
