@@ -54,12 +54,15 @@
 /* One of the two is shown: a drawer on phones, a bar and a menu from 768px. */
 @media (min-width: 768px) {
   .ui-phone-only {
-    display: none;
+    display: none !important;
   }
 }
 
 @media (max-width: 767.98px) {
-  .ui-desktop-only,
+  .ui-desktop-only {
+    display: none !important;
+  }
+
   .ui-header:not([data-nav="always"]) .ui-nav {
     display: none;
   }

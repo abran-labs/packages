@@ -63,7 +63,10 @@ export const build = async ({ allowMissing = false } = {}) => {
       if (name === "themes") sheets.push(themesCss);
       else if (await src(`css/${name}.css`).exists()) sheets.push(await src(`css/${name}.css`).text());
     }
-    const styles = sheets.map((sheet) => sheet.trim()).join("\n\n") + "\n";
+    // Sizes and variants weigh nothing, so one utility class can override them as well.
+    const styles = sheets
+      .map((sheet) => sheet.trim().replace(/\[data-(?:size|variant)\^?="[^"]*"\]/g, ":where($&)"))
+      .join("\n\n") + "\n";
     if (/@(import|layer|tailwind|apply)\b/.test(styles)) throw new Error("src/css must not use @import, @layer or Tailwind rules");
 
     await write("styles.css", styles);
@@ -109,7 +112,8 @@ const buildFonts = async (out: string) => {
     css.replaceAll("url(./", "url(./fonts/").replaceAll("font-display:optional", "font-display:swap"),
   );
 
-  let inline = css;
+  // An inlined face still decodes after the first frame, so "optional" could drop it too.
+  let inline = css.replace(/^.*-latin\.woff2.*$/gm, (face) => face.replace("font-display:optional", "font-display:block"));
   for (const [url, file] of css.matchAll(/url\(\.\/([a-z0-9-]+-latin\.woff2)\)/g)) {
     const data = Buffer.from(await Bun.file(join(from, file!)).arrayBuffer()).toString("base64");
     inline = inline.replace(url, `url(data:font/woff2;base64,${data})`);

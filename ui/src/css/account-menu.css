@@ -1,4 +1,8 @@
-.ui-account {
+/* Every wrapper is a flex box: in a normal one, the page's line height would
+   push the button off the bar's centre line. */
+.ui-account,
+.ui-account__state,
+.ui-account :is(.ui-desktop-only, .ui-phone-only) {
   display: flex;
   align-items: center;
 }
@@ -186,7 +190,7 @@
 }
 
 .ui-account-menu__row > .ui-switch {
-  margin-inline-start: auto;
+  margin-inline: auto 0;
 }
 
 .ui-account-menu__label {

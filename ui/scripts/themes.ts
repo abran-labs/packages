@@ -141,7 +141,8 @@ export const loadThemes = async (directory: string, tokens: ReadonlyMap<string, 
 };
 
 /**
- * One CSS block per theme. Every block sets the same variables, also the
+ * One CSS block per theme. The default's :root weighs nothing, so it never
+ * beats a theme set on <html>, whichever file loads last. Every block sets the same variables, also the
  * optional ones, so a theme inside another theme inherits nothing from it.
  */
 export const themeBlocks = (themes: readonly Theme[], tokens: ReadonlyMap<string, string>) => {
@@ -162,7 +163,7 @@ export const themeBlocks = (themes: readonly Theme[], tokens: ReadonlyMap<string
 
     const selector = `[data-ui-theme="${theme.name}"]`;
     const body = Object.entries(values).map(([name, value]) => `  --ui-${name}: ${value};\n`);
-    blocks.set(theme.name, `${theme.name === DEFAULT_THEME ? `:root,\n${selector}` : selector} {\n${body.join("")}}\n`);
+    blocks.set(theme.name, `${theme.name === DEFAULT_THEME ? `:where(:root),\n${selector}` : selector} {\n${body.join("")}}\n`);
   }
   return blocks;
 };

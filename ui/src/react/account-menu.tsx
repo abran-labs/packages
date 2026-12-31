@@ -220,13 +220,13 @@ export function AccountMenu({
   return (
     <div className={cx("ui-account", className)}>
       {guest ? (
-        <div data-when={prerendered ? "guest" : undefined}>
+        <div className="ui-account__state" data-when={prerendered ? "guest" : undefined}>
           {loginButton ? <div className="ui-desktop-only">{loginButton}</div> : null}
           <MobileNav links={links} pathname={pathname} linkComponent={Link} footer={loginButton} />
         </div>
       ) : null}
       {shown ? (
-        <div data-when={prerendered ? "user" : undefined}>
+        <div className="ui-account__state" data-when={prerendered ? "user" : undefined}>
           <div className="ui-desktop-only">
             <DesktopMenu user={shown} rows={rows} links={links} pathname={pathname} linkComponent={Link} onOpenChange={onOpenChange} />
           </div>
