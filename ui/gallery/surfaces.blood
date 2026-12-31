@@ -1,0 +1,68 @@
+/// The Surfaces page.
+namespace abran.ui.gallery
+
+priv fn models() -> Vec<Vec<str>> {
+    [
+        ["01", "Claude Opus 5.6", "Anthropic", "2026-11-18", "1.2B", "48.1%"],
+        ["02", "GPT-6", "OpenAI", "2026-10-02", "640M", "25.7%"],
+        ["03", "Gemini 4 Pro", "Google", "2026-12-09", "410M", "16.4%"],
+    ]
+}
+
+priv fn models_table(label: str, mut v: web.View<()>) {
+    let rows = models()
+    let columns = [
+        abran.ui.Column { title: "Rank" }, abran.ui.Column { title: "Model" }, abran.ui.Column { title: "Provider" },
+        abran.ui.Column { title: "Released on" }, abran.ui.Column { title: "Tokens", end: true }, abran.ui.Column { title: "Share", end: true },
+    ]
+    abran.ui.table(mut v, label, columns, rows.len()) { row, column, v =>
+        if column == 3 { v.code { v => v.text(rows[row][column]) } } else { v.text(rows[row][column]) }
+    }
+}
+
+priv fn surfaces(path: str, wasm: str, mut v: web.View<()>) {
+    group(mut v, "Panel with stats") { v =>
+        abran.ui.panel(mut v) { v =>
+            abran.ui.stats(mut v, [("Tokens", "2.5B"), ("Sessions", "1,204"), ("Requests", "48.9K")])
+            abran.ui.panel_section(mut v) { v => v.text("Sections are divided by the same 1px line. Nothing is filled, so the stars show through.") }
+        }
+    }
+    group(mut v, "Linked panels") { v =>
+        abran.ui.panel_grid(mut v) { v =>
+            for name in ["Quickstart", "Themes", "Components"] { abran.ui.panel_link(mut v, "#surfaces") { v => v.text(name) } }
+        }
+    }
+    group(mut v, "Table") { v => models_table("Models by tokens", mut v) }
+    group(mut v, "Table in a panel") { v =>
+        abran.ui.panel(mut v) { v =>
+            abran.ui.panel_section(mut v) { v => v.text("Top models") }
+            models_table("Top models", mut v)
+        }
+    }
+    group(mut v, "Code") { v => code_blocks(wasm, mut v) }
+    group(mut v, "Side navigation") { v =>
+        let groups = [
+            abran.ui.LinkGroup { links: [abran.ui.Link.new("Intro", path), abran.ui.Link.new("Install", "${path}#install")] },
+            abran.ui.LinkGroup { title: "Components", links: [abran.ui.Link.new("Button", "${path}#button"), abran.ui.Link.new("Menu", "${path}#menu")] },
+        ]
+        abran.ui.sidenav(mut v, "Example docs", groups, path)
+    }
+}
+
+priv fn code_blocks(wasm: str, mut v: web.View<()>) {
+    abran.ui.code(mut v, abran.ui.Code {
+        label: "Terminal",
+        terminal: true,
+        parts: [(.Function, "blood"), (.Plain, " "), (.Text, "pkg add https://github.com/abran-labs/packages.git --path ui --name abran.ui")],
+    }, wasm)
+    abran.ui.code(mut v, abran.ui.Code {
+        label: "save.blood",
+        parts: [
+            (.Keyword, "namespace"), (.Plain, " site\n"),
+            (.Keyword, "pub fn"), (.Plain, " "), (.Function, "save"), (.Plain, "("), (.Keyword, "mut"), (.Plain, " v: web."), (.Constant, "View"), (.Plain, "<()>) {\n    abran.ui."),
+            (.Function, "button"), (.Plain, "("), (.Keyword, "mut"), (.Plain, " v, variant: ."), (.Constant, "Accent"), (.Plain, ") { v => v."), (.Function, "text"), (.Plain, "("), (.Text, "\"Save\""), (.Plain, ") } "),
+            (.Comment, "// takes the theme's colour on every site, without any setup"), (.Plain, "\n}"),
+        ],
+    }, wasm)
+    v.p(class: "g-inline") { v => v.text("Inline code: "); abran.ui.code_inline(mut v, "data-ui-theme") }
+}

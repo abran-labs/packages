@@ -1,0 +1,33 @@
+namespace abran.ui
+
+pub struct Column {
+    pub title: str
+    /// Lines the numbers up on the right.
+    pub end: bool = false
+}
+
+/// `label` names the table for screen readers. `cell` draws row `row` of column `column`:
+/// `abran.ui.table(mut v, "Models", columns, rows.len()) { row, column, v => v.text(rows[row][column]) }`.
+/// A wide table scrolls inside itself. In a `panel` it takes the panel's outer line.
+pub fn table<M: std.Storable>(mut v: web.View<M>, label: str, columns: [Column], rows: u64, cell: (u64, u64, mut web.View<M>) -> ()) {
+    v.div(class: "ui-table-scroll", role: "region", label: label, tab: .Yes) { v =>
+        v.table(class: "ui-table") { v =>
+            v.thead { v =>
+                v.tr { v =>
+                    for column in columns { v.th { v => end_align(column, mut v); v.text(column.title) } }
+                }
+            }
+            v.tbody { v =>
+                for row in 0..rows {
+                    v.tr { v =>
+                        for i in 0..columns.len() { v.td { v => end_align(columns[i], mut v); cell(row, i, mut v) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn end_align<M: std.Storable>(column: Column, mut v: web.View<M>) {
+    if column.end { v.attr("data-align", "end") }
+}
