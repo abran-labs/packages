@@ -23,14 +23,10 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
-      - name: Check, test and build every package
-        run: |
-          for manifest in */package.json; do
-            dir=$(dirname "$manifest")
-            echo "::group::$dir"
-            (cd "$dir" && bun install --frozen-lockfile && bun run check && bun test && bun run build)
-            echo "::endgroup::"
-          done
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run test
+      - run: bun run build
       - name: Build the UI gallery
         working-directory: ui
         run: bun run gallery
