@@ -7,6 +7,26 @@
   "publishConfig": {
     "access": "public"
   },
+  "author": "Abran Labs <abran.labs@gmail.com>",
+  "homepage": "https://github.com/abran-labs/packages/tree/main/ui#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abran-labs/packages.git",
+    "directory": "ui"
+  },
+  "bugs": {
+    "url": "https://github.com/abran-labs/packages/issues"
+  },
+  "keywords": [
+    "ui",
+    "css",
+    "react",
+    "components",
+    "themes",
+    "dark",
+    "tailwind",
+    "astro"
+  ],
   "sideEffects": [
     "**/*.css",
     "./dist/browser.js"

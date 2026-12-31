@@ -1,12 +1,20 @@
-# @abran-labs/ui
+![AbranLabs UI banner showing a page with a bar and a button beside the name](https://raw.githubusercontent.com/abran-labs/packages/main/.github/assets/ui-banner.svg)
 
-The shared look of the AbranLabs websites: page shell, controls and colour themes. Plain CSS and TypeScript, with React wrappers. Dark only.
+# AbranLabs UI
 
-## Use
+[![npm](https://img.shields.io/npm/v/@abran-labs/ui)](https://www.npmjs.com/package/@abran-labs/ui)
+
+**One look for every AbranLabs website.**
+
+Page shell, controls and colour themes in plain CSS and TypeScript, with React wrappers. Dark only.
+
+## Install
 
 ```sh
 bun add @abran-labs/ui
 ```
+
+## Use
 
 ```tsx
 import "@abran-labs/ui/fonts-inline.css";
@@ -27,11 +35,15 @@ const rows = [{ id: "logout", label: "Log out", href: "/logout" }];
 />
 ```
 
-Set the theme on `<html>`, or on any element for just that part of the page:
+## Pick a theme
+
+`nova`, `apex`, `void`, `nebula`, `solstice`, `aurora`, `lunar` or `blood`. Set it on `<html>`, or on any element for just that part of the page:
 
 ```html
 <html data-ui-theme="aurora">
 ```
+
+## Imports
 
 | Import | For |
 | --- | --- |
@@ -62,20 +74,10 @@ export default { presets: [ui], content: ["./src/**/*.{astro,tsx}"] };
 
 **Pages built once for everyone:** give `AccountMenu` `prerendered`, and have the server set `<html data-session="guest">` or any other value for someone signed in.
 
-**Without React:** use the same class names. `gallery/plain.html` is a full page.
+**Without React:** use the same class names. [`gallery/plain.html`](https://github.com/abran-labs/packages/blob/main/ui/gallery/plain.html) is a full page.
 
 ## Add a theme
 
 Add `themes/<name>.json`. That is the only step. The build stops if a colour is invalid or text would be hard to read. Set `primaryText` when `primary` is too dark for text on the background.
 
-## Work on it
-
-```sh
-bun install
-bun run gallery:serve   # builds everything and prints the address
-bun run gallery         # gallery/dist, ready to host
-bun run build           # dist
-bun run check && bun test
-```
-
-MIT. Other people's work in here is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+Other people's work in here is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
