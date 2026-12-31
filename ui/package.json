@@ -4,9 +4,7 @@
   "description": "The shared look of the AbranLabs websites: page shell, controls and colour themes.",
   "type": "module",
   "license": "MIT",
-  "publishConfig": {
-    "access": "public"
-  },
+  "private": true,
   "author": "Abran Labs <abran.labs@gmail.com>",
   "homepage": "https://github.com/abran-labs/packages/tree/main/ui#readme",
   "repository": {

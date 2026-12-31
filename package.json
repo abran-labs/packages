@@ -8,11 +8,6 @@
   "scripts": {
     "check": "bun run --filter '@abran-labs/*' check",
     "test": "bun run --filter '@abran-labs/*' test",
-    "build": "bun run --filter '@abran-labs/*' build",
-    "changeset": "changeset",
-    "version": "changeset version && bun install --lockfile-only"
-  },
-  "devDependencies": {
-    "@changesets/cli": "^3.2.0"
+    "build": "bun run --filter '@abran-labs/*' build"
   }
 }
