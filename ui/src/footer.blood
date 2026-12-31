@@ -1,0 +1,51 @@
+namespace abran.ui
+
+pub struct Footer {
+    pub copyright: str
+    pub note: str = ""
+    /// Makes the note a link.
+    pub note_href: str = ""
+    pub links: Vec<Link> = []
+    /// An icon, its name and its address, in the order to show them.
+    pub socials: Vec<Social> = []
+}
+
+pub struct Social { pub icon: Icon, pub label: str, pub href: str }
+
+pub fn footer<M: std.Storable>(mut v: web.View<M>, f: Footer) {
+    v.footer(class: "ui-footer") { v =>
+        v.void_tag("div", "ui-footer__rule")
+        v.div(class: "ui-footer__grid") { v =>
+            v.div(class: "ui-footer__text") { v =>
+                v.p { v => v.text(f.copyright) }
+                if !f.note.is_empty() {
+                    v.p { v =>
+                        if f.note_href.is_empty() { v.text(f.note) } else { v.link(f.note_href) { v => v.text(f.note) } }
+                    }
+                }
+            }
+            if !f.links.is_empty() || !f.socials.is_empty() {
+                v.div(class: "ui-footer__side") { v => footer_side(mut v, f) }
+            }
+        }
+    }
+}
+
+priv fn footer_side<M: std.Storable>(mut v: web.View<M>, f: Footer) {
+    if !f.links.is_empty() {
+        v.nav(class: "ui-footer__links", label: "Footer") { v =>
+            for link in f.links { v.link(link.href, class: "ui-footer__link") { v => v.text(link.label) } }
+        }
+    }
+    if !f.socials.is_empty() {
+        v.div(class: "ui-footer__socials") { v =>
+            for social in f.socials {
+                v.link(social.href, class: "ui-footer__social", label: social.label) { v =>
+                    v.attr("target", "_blank")
+                    v.attr("rel", "noreferrer")
+                    v.html(social.icon.svg())
+                }
+            }
+        }
+    }
+}

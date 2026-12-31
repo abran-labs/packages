@@ -1,0 +1,208 @@
+/// The Controls page.
+namespace abran.ui.gallery
+
+priv const FILTER: [str; 9] = ["M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 6l8 0", "M16 6l4 0", "M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 12l2 0", "M10 12l10 0", "M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 18l11 0", "M19 18l1 0"]
+priv const SEARCH: [str; 2] = ["M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M21 21l-6 -6"]
+priv const INSTALL: str = "blood pkg add https://github.com/abran-labs/packages.git --path ui --name abran.ui"
+
+priv fn group(mut v: web.View<()>, title: str, body: (mut web.View<()>) -> ()) {
+    v.section(class: "g-group") { v =>
+        v.h3(class: "ui-label") { v => v.text(title) }
+        body(mut v)
+    }
+}
+
+priv fn variants() -> Vec<(abran.ui.Variant, str)> {
+    [(.Neutral, "Neutral"), (.Accent, "Accent"), (.Contrast, "Contrast"), (.Danger, "Danger"), (.Warning, "Warning"), (.Outline, "Outline"), (.Ghost, "Ghost"), (.GhostMuted, "Ghost muted"), (.GhostFaint, "Ghost faint"), (.GhostDanger, "Ghost danger"), (.Loading, "Loading")]
+}
+
+priv fn controls(wasm: str, mut v: web.View<()>) {
+    buttons(wasm, mut v)
+    tooltips(mut v)
+    menus(wasm, mut v)
+    fields(mut v)
+    group(mut v, "Switches") { v =>
+        v.div(class: "g-row") { v =>
+            abran.ui.switch(mut v, "Off") { _v => }
+            abran.ui.switch(mut v, "On", on: true) { _v => }
+            abran.ui.switch(mut v, "Disabled", disabled: true) { _v => }
+            abran.ui.switch(mut v, "Disabled, on", on: true, disabled: true) { _v => }
+            abran.ui.switch(mut v, "") { v => v.attr("aria-label", "Without a label") }
+        }
+    }
+    dialogs(wasm, mut v)
+}
+
+priv fn buttons(wasm: str, mut v: web.View<()>) {
+    let sizes: [abran.ui.Size; 3] = [.Small, .Normal, .Large]
+    group(mut v, "Buttons") { v =>
+        for size in sizes {
+            v.div(class: "g-row") { v =>
+                for x in variants() { abran.ui.button(mut v, variant: x.0, size: size) { v => v.text(x.1) } }
+            }
+        }
+    }
+    group(mut v, "Disabled") { v =>
+        v.div(class: "g-row") { v =>
+            for x in variants() { abran.ui.button(mut v, variant: x.0, disabled: true) { v => v.text(x.1) } }
+        }
+    }
+    group(mut v, "With icons, and as links") { v =>
+        v.div(class: "g-row") { v =>
+            abran.ui.button(mut v, variant: .Accent, size: .Large) { v =>
+                v.html(abran.ui.outline(["M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2", "M7 11l5 5l5 -5", "M12 4l0 12"]))
+                v.text("Download")
+            }
+            abran.ui.button(mut v) { v =>
+                v.html(abran.ui.outline(["M12 5l0 14", "M5 12l14 0"]))
+                v.text("New project")
+            }
+            abran.ui.button(mut v, variant: .Danger) { v =>
+                v.html(abran.ui.outline(["M4 7l16 0", "M10 11l0 6", "M14 11l0 6", "M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12", "M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"]))
+                v.text("Delete")
+            }
+            abran.ui.button_link(mut v, "#controls", variant: .Outline) { v => v.text("Link") }
+            abran.ui.button_link(mut v, "#controls", variant: .Ghost) { v => v.text("Ghost link") }
+            abran.ui.button_link(mut v, "#controls", disabled: true) { v => v.text("Disabled link") }
+        }
+    }
+    let kinds: [(abran.ui.Variant, str); 6] = [(.Neutral, "neutral"), (.Accent, "accent"), (.Contrast, "contrast"), (.Outline, "outline"), (.Ghost, "ghost"), (.GhostMuted, "ghost-muted")]
+    group(mut v, "Icon buttons") { v =>
+        for size in sizes {
+            v.div(class: "g-row") { v =>
+                for disabled in [false, true] {
+                    for x in kinds {
+                        abran.ui.icon_button(mut v, if disabled { "Filter, ${x.1}, disabled" } else { "Filter, ${x.1}" }, variant: x.0, size: size, disabled: disabled) { v => v.html(abran.ui.outline(FILTER)) }
+                    }
+                }
+            }
+        }
+        v.div(class: "g-row") { v =>
+            abran.ui.copy_button(mut v, INSTALL, "Copy the install command", wasm)
+            abran.ui.copy_button(mut v, INSTALL, "Copy the install command", wasm, variant: .Neutral, size: .Large)
+        }
+    }
+}
+
+priv fn tooltips(mut v: web.View<()>) {
+    group(mut v, "Tooltips and key caps") { v =>
+        v.div(class: "g-row") { v =>
+            abran.ui.tooltip(mut v, "Above", [], id: "tip-above") { v =>
+                abran.ui.button(mut v) { v => v.attr("aria-describedby", "tip-above"); v.text("Hover me") }
+            }
+            abran.ui.tooltip(mut v, "Below", [], id: "tip-below", below: true) { v =>
+                abran.ui.button(mut v) { v => v.attr("aria-describedby", "tip-below"); v.text("Below") }
+            }
+            abran.ui.tooltip(mut v, "Search", ["Ctrl", "K"]) { v =>
+                abran.ui.icon_button(mut v, "Search") { v => v.html(abran.ui.outline(SEARCH)) }
+            }
+            abran.ui.tooltip(mut v, "A longer tooltip wraps once it is wider than 320 pixels, and never leaves the edge of the window on a phone.", [], id: "tip-long") { v =>
+                abran.ui.button(mut v, variant: .Outline) { v => v.attr("aria-describedby", "tip-long"); v.text("Long text") }
+            }
+            abran.ui.key_caps(mut v, ["Ctrl", "K"])
+            abran.ui.key_caps(mut v, ["⌘", "K"], .Outline)
+            abran.ui.key_caps(mut v, ["Esc"], .Ghost)
+        }
+        v.div(class: "g-row") { v =>
+            v.span(class: "ui-tooltip") { v => v.text("Always shown") }
+            v.span(class: "ui-tooltip") { v => v.text("Search "); abran.ui.key_caps(mut v, ["Ctrl", "K"]) }
+        }
+    }
+}
+
+priv fn menus(wasm: str, mut v: web.View<()>) {
+    group(mut v, "Menus") { v =>
+        v.div(class: "g-row") { v =>
+            abran.ui.menu(mut v, abran.ui.Menu {
+                id: "menu-file",
+                label: "Open menu",
+                rows: [
+                    abran.ui.MenuRow { label: "New file", shortcut: "Ctrl N" },
+                    abran.ui.MenuRow { label: "A real link", kind: .Link, href: "#surfaces" },
+                    abran.ui.MenuRow { label: "Disabled", disabled: true },
+                    abran.ui.MenuRow { label: "Share", kind: .Sub },
+                    abran.ui.MenuRow { label: "Copy link", inside: true },
+                    abran.ui.MenuRow { label: "Send by email", inside: true },
+                    abran.ui.MenuRow { label: "Export", kind: .Sub },
+                    abran.ui.MenuRow { label: "PNG", inside: true },
+                    abran.ui.MenuRow { label: "SVG", inside: true },
+                    abran.ui.MenuRow { kind: .Separator },
+                    abran.ui.MenuRow { label: "Show toolbar", kind: .Check, on: true },
+                    abran.ui.MenuRow { label: "Streamer mode", kind: .Switch },
+                    abran.ui.MenuRow { kind: .Separator },
+                    abran.ui.MenuRow { label: "Sort by", kind: .Label },
+                    abran.ui.MenuRow { label: "Name", kind: .Radio, group: "sort", on: true },
+                    abran.ui.MenuRow { label: "Date", kind: .Radio, group: "sort" },
+                    abran.ui.MenuRow { kind: .Separator },
+                    abran.ui.MenuRow { label: "Delete", danger: true },
+                ],
+            }, wasm)
+            abran.ui.tooltip(mut v, "More actions", []) { v =>
+                abran.ui.menu(mut v, abran.ui.Menu {
+                    id: "menu-more",
+                    label: "More actions",
+                    icon: [d.clone() for d in FILTER],
+                    variant: .Ghost,
+                    rows: [abran.ui.MenuRow { label: "Rename" }, abran.ui.MenuRow { label: "Duplicate" }],
+                }, wasm)
+            }
+        }
+    }
+}
+
+priv fn fields(mut v: web.View<()>) {
+    group(mut v, "Fields") { v =>
+        v.div(class: "g-fields") { v =>
+            abran.ui.field(mut v, abran.ui.Field { label: "Project name", hint: "Shown at the top of the page." }, abran.ui.Input { id: "project", placeholder: "My project" }) { _v => }
+            abran.ui.field(mut v, abran.ui.Field { label: "Email", error: "Enter a valid email address." }, abran.ui.Input { id: "email", kind: "email", value: "abran@" }) { _v => }
+            abran.ui.field(mut v, abran.ui.Field { label: "Disabled" }, abran.ui.Input { id: "disabled", value: "Can't change this", disabled: true }) { _v => }
+            abran.ui.field_with(mut v, abran.ui.Field { label: "Search" }, abran.ui.Input { id: "search", kind: "search", placeholder: "Search the docs", icon: .Some(abran.ui.outline(SEARCH)) }, { _v => }) { v =>
+                abran.ui.icon_button(mut v, "Clear", variant: .GhostMuted, size: .Small) { v => v.html(abran.ui.outline(["M18 6l-12 12", "M6 6l12 12"])) }
+            }
+            abran.ui.input(mut v, abran.ui.Input { size: .Small, placeholder: "Small", label: "Small" }) { _v => }
+            abran.ui.input(mut v, abran.ui.Input { size: .Large, placeholder: "Large", label: "Large" }) { _v => }
+            abran.ui.field(mut v, abran.ui.Field { label: "Message" }, abran.ui.Input { id: "message", kind: "textarea", placeholder: "Say something" }) { _v => }
+        }
+    }
+}
+
+priv fn dialogs(wasm: str, mut v: web.View<()>) {
+    group(mut v, "Dialogs") { v =>
+        v.div(class: "g-row") { v =>
+            abran.ui.dialog(mut v, abran.ui.Dialog { id: "rename", title: "Rename project", description: "The link to the project stays the same.", starts_in_field: true }, wasm, { v =>
+                abran.ui.button(mut v) { v => abran.ui.opens(mut v, "rename"); v.text("Rename") }
+            }) { v =>
+                v.el("form") { v =>
+                    v.attr("method", "dialog")
+                    abran.ui.dialog_body(mut v) { v =>
+                        abran.ui.field(mut v, abran.ui.Field { label: "Name" }, abran.ui.Input { id: "name", value: "blood-studio" }) { v => v.attr("autofocus", "") }
+                    }
+                    dialog_buttons(mut v, "rename", "Save", .Accent)
+                }
+            }
+            abran.ui.dialog(mut v, abran.ui.Dialog { id: "delete", title: "Delete this project?", description: "You can't undo this." }, wasm, { v =>
+                abran.ui.button(mut v, variant: .Danger) { v => abran.ui.opens(mut v, "delete"); v.text("Delete project") }
+            }) { v => dialog_buttons(mut v, "delete", "Delete", .Danger) }
+            long_dialog(mut v, "large", "Large", .Large, wasm)
+            long_dialog(mut v, "x-large", "X large", .XLarge, wasm)
+        }
+    }
+}
+
+priv fn dialog_buttons(mut v: web.View<()>, id: str, action: str, variant: abran.ui.Variant) {
+    abran.ui.dialog_footer(mut v) { v =>
+        abran.ui.button(mut v, submit: true) { v => abran.ui.closes(mut v, id); v.text("Cancel") }
+        abran.ui.button(mut v, variant: variant, submit: true) { v => abran.ui.closes(mut v, id); v.text(action) }
+    }
+}
+
+priv fn long_dialog(mut v: web.View<()>, id: str, title: str, size: abran.ui.DialogSize, wasm: str) {
+    abran.ui.dialog(mut v, abran.ui.Dialog { id: id.clone(), title: title.clone(), size }, wasm, { v =>
+        abran.ui.button(mut v, variant: .Outline) { v => abran.ui.opens(mut v, id); v.text(title) }
+    }) { v =>
+        abran.ui.dialog_body(mut v) { v =>
+            v.attr("tabindex", "0")
+            for _i in 0..30 { v.p { v => v.text("Long content scrolls inside the dialog, and the title stays in place.") } }
+        }
+    }
+}

@@ -1,0 +1,44 @@
+namespace abran.ui
+
+/// Where the package's files ended up on the site.
+@derive(Eq, Show)
+pub struct Assets {
+    pub styles: str
+    /// The font that every page needs, to fetch it early.
+    pub font: str
+    pub canvas: str
+    /// Swaps pages without a reload.
+    pub navigate: str
+}
+
+/// Hands every file of the package to `put`, which stores it and returns its address:
+/// `abran.ui.publish { name, move bytes => site.add_asset_bytes(name, move bytes) }`.
+pub fn publish(put: (str, move Vec<u8>) -> str) -> Assets {
+    let css = FONT_FACES.clone()
+    let font = ""
+    for file in font_files() {
+        let url = put(file.0, std.enc.base64_decode_vec(std.bytes.of_str(file.1), .Standard) ?? [])
+        css = css.replace("url(./${file.0})", "url(${url})")
+        if file.0 == "inter-latin.woff2" { font = url }
+    }
+    css.push("\n\n")
+    css.push(STYLES)
+    Assets {
+        styles: put("ui.css", std.bytes.of_str(css)),
+        font,
+        canvas: put("blood-canvas2d.js", std.bytes.of_str(CANVAS2D_JS)),
+        navigate: put("navigate.js", std.bytes.of_str(NAVIGATE_JS)),
+    }
+}
+
+/// The head every page starts from: `web.Head { title: "Docs", ..assets.head() }`. Pass `false` on a page without `stars`.
+pub fn Assets.head(a: Assets, stars: bool = true) -> web.Head {
+    let more: Vec<web.Head.Tag> = [web.Head.Tag.meta("theme-color", BACKGROUND), web.Head.Tag.script(a.navigate)]
+    if stars { more.push(web.Head.Tag.script(a.canvas)) }
+    web.Head {
+        color_scheme: "dark",
+        styles: [a.styles.clone()],
+        preload_fonts: [a.font.clone()],
+        more,
+    }
+}

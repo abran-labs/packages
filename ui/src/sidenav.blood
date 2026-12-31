@@ -1,0 +1,32 @@
+namespace abran.ui
+
+pub struct LinkGroup {
+    pub links: Vec<Link>
+    pub title: str = ""
+}
+
+/// Docs navigation. `path` is the page's own address, to mark the link that fits it best.
+pub fn sidenav<M: std.Storable>(mut v: web.View<M>, label: str, groups: [LinkGroup], path: str) {
+    let all: Vec<Link> = []
+    for g in groups { for link in g.links { all.push(link.clone()) } }
+    let active = active_index(all, path)
+    let at: u64 = 0
+    v.nav(class: "ui-sidenav", label: label) { v =>
+        for g in groups {
+            v.div(class: "ui-sidenav__group") { v =>
+                if !g.title.is_empty() { v.span(class: "ui-sidenav__title") { v => v.text(g.title) } }
+                v.ul { v =>
+                    for link in g.links {
+                        v.li { v =>
+                            v.link(link.href) { v =>
+                                if active == .Some(at) { v.attr("aria-current", "page") }
+                                v.text(link.label)
+                            }
+                        }
+                        at += 1
+                    }
+                }
+            }
+        }
+    }
+}

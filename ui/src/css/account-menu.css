@@ -1,7 +1,6 @@
 /* Every wrapper is a flex box: in a normal one, the page's line height would
    push the button off the bar's centre line. */
 .ui-account,
-.ui-account__state,
 .ui-account :is(.ui-desktop-only, .ui-phone-only) {
   display: flex;
   align-items: center;
@@ -22,6 +21,33 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   object-fit: cover;
+}
+
+/* Covers the browser's broken-picture sign. A picture that loads has no ::after. */
+img.ui-avatar[data-initials] {
+  --avatar-size: 40px;
+  position: relative;
+  /* With a plain width and height, browsers draw a frame around a broken picture. */
+  width: auto;
+  min-width: var(--avatar-size);
+  max-width: var(--avatar-size);
+  height: auto;
+  min-height: var(--avatar-size);
+  max-height: var(--avatar-size);
+}
+
+.ui-account-trigger > img.ui-avatar[data-initials] {
+  --avatar-size: 100%;
+}
+
+img.ui-avatar[data-initials]::after {
+  content: attr(data-initials);
+  content: attr(data-initials) / "";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--ui-muted);
 }
 
 .ui-account-trigger {
@@ -45,7 +71,7 @@
     background-color 150ms ease;
 }
 
-.ui-account-trigger:is(:hover, [data-state="open"], :has(+ :popover-open)) {
+.ui-account-trigger:is(:hover, :has(+ :popover-open)) {
   border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
   background: var(--ui-accent);
 }
@@ -83,7 +109,7 @@
   height: 12px;
 }
 
-.ui-account-trigger:is(:hover, [data-state="open"], :has(+ :popover-open)) > .ui-account-trigger__badge {
+.ui-account-trigger:is(:hover, :has(+ :popover-open)) > .ui-account-trigger__badge {
   color: var(--ui-primary-text);
 }
 
@@ -93,7 +119,6 @@
   padding: 0;
 }
 
-/* The same panel as a native popover, on a page without React. */
 .ui-account-menu[popover] {
   position: fixed;
   inset: calc(var(--ui-header-top) + 50px) max(var(--ui-gutter), calc((100% - var(--ui-width)) / 2)) auto auto;

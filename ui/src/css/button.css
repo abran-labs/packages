@@ -32,7 +32,7 @@
 @media (hover: hover) {
   :is(.ui-button, .ui-icon-button):hover:not(:disabled, [aria-disabled="true"]) { background-image: var(--btn-hover); }
 }
-:is(.ui-button, .ui-icon-button):is(:active, [data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { background-image: var(--btn-press); }
+:is(.ui-button, .ui-icon-button):is(:active, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { background-image: var(--btn-press); }
 :is(.ui-button, .ui-icon-button):focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2px; }
 
 .ui-button[data-variant="warning"] { color: var(--ui-warning-text); }
@@ -50,8 +50,8 @@
 @media (hover: hover) {
   .ui-button:is([data-variant="ghost-muted"], [data-variant="ghost-faint"]):hover:not(:disabled, [aria-disabled="true"]) { color: color-mix(in oklab, var(--ui-muted-foreground), var(--ui-foreground) 35%); }
 }
-.ui-button:is([data-variant="ghost-muted"], [data-variant="ghost-faint"]):is(:active, [data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: color-mix(in oklab, var(--ui-muted-foreground), var(--ui-foreground) 35%); }
-.ui-button[data-variant="ghost-muted"]:is([data-state="open"], [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: var(--ui-foreground); }
+.ui-button:is([data-variant="ghost-muted"], [data-variant="ghost-faint"]):is(:active, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: color-mix(in oklab, var(--ui-muted-foreground), var(--ui-foreground) 35%); }
+.ui-button[data-variant="ghost-muted"]:is([aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: var(--ui-foreground); }
 
 /* Danger stays a grey button with a red label, so a red theme's solid accent button can't be taken for it.
    Hover adds OpenCode Desktop's dark red tint. */

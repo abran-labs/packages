@@ -18,7 +18,7 @@
   line-height: 24px;
 }
 
-.g-main p {
+.g-main p:where(:not(:is(.ui-dialog, .ui-menu, .ui-sheet) p)) {
   margin: 0;
   color: var(--ui-muted-foreground);
 }
@@ -116,4 +116,34 @@
 
 .g-stage > * + * {
   border-top: 0;
+}
+
+.g-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 40px;
+}
+
+.g-group > .ui-label {
+  margin: 0;
+}
+
+.g-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.g-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  max-width: 360px;
+}
+
+.g-main .g-inline {
+  font-size: 14px;
+  line-height: 1.6;
 }

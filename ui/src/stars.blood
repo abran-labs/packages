@@ -1,0 +1,230 @@
+namespace abran.ui
+
+/// Radians per millisecond: about 13 minutes a turn.
+priv const ROTATION_SPEED: f64 = 0.000008
+/// Every frame up to 144 Hz, every second one at 240 Hz. Slower than the screen looks jerky.
+priv const FRAME_MS: f64 = 6.5
+priv const DENSITY: f64 = 0.00029
+priv const TWINKLE_SHARE: f64 = 0.4
+priv const MAX_STARS: f64 = 1150.0
+priv const SPAWN_SPREAD_MS: f64 = 1400.0
+priv const SPAWN_FADE_MS: f64 = 480.0
+priv const CULL_MARGIN: f64 = 8.0
+/// How far a phone browser's bars change the height.
+priv const PHONE_BARS_PX: f64 = 160.0
+priv const INTRO_KEY: str = "ui-stars-intro"
+priv const CANVAS: str = ".ui-stars"
+
+@derive(Copy, Eq, Show)
+pub enum Tone { Foreground, Muted, Primary }
+
+@derive(Copy, Eq, Show)
+pub struct Star {
+    pub opacity: f64
+    /// Position at rotation zero, relative to the galaxy's centre.
+    pub x: f64
+    pub y: f64
+    pub radius: f64
+    pub delay_ms: f64
+    pub tone: Tone
+    pub twinkle_offset: f64
+    /// Zero for a steady star.
+    pub twinkle_speed: f64
+}
+
+/// The fade-in plays once per tab, which only the tab's storage knows.
+@derive(Copy, Eq, Show)
+pub enum Intro { Asking, Due, Since(f64), Done }
+
+@derive(Copy, Eq, Show)
+pub struct View { pub width: f64 = 0.0, pub height: f64 = 0.0, pub dpr: f64 = 1.0 }
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct StarsProps { pub theme: Theme = .Nova }
+
+@derive(Eq, Show)
+pub struct StarsState {
+    pub theme: Theme
+    pub view: View = View {}
+    pub stars: Vec<Star> = []
+    pub reduced: bool = false
+    pub coarse: bool = false
+    pub intro: Intro = .Asking
+    pub mounted_ms: f64 = 0.0
+    /// Turns a frame's time into wall-clock time, so the rotation carries on across pages.
+    pub origin_ms: Option<f64> = .None
+    pub painted_ms: f64 = 0.0
+}
+
+@derive(Eq, Show)
+pub enum StarsMsg {
+    Resized(web.ResizeEvent)
+    Reduced(bool)
+    Coarse(bool)
+    Seen(bool)
+    Frame(f64)
+    Themed(str)
+}
+
+/// The same sky on every visit.
+@derive(Copy) priv struct Random { seed: u64 }
+
+priv fn Random.next(mut r: Random) -> f64 {
+    r.seed = (r.seed * 48271) % 2147483647
+    r.seed.to_f64() / 2147483647.0
+}
+
+priv fn Random.between(mut r: Random, lo: f64, hi: f64) -> f64 { lo + r.next() * (hi - lo) }
+
+priv fn centre(v: View) -> (f64, f64) { (v.width + v.height * 0.1, v.height * 1.5) }
+
+pub fn generate_stars(v: View) -> Vec<Star> {
+    let (cx, cy) = centre(v)
+    let near = std.f64.INFINITY
+    let far = 0.0
+    for x in [0.0f64, v.width] {
+        for y in [0.0f64, v.height] {
+            let d = std.f64.hypot(x - cx, y - cy)
+            near = std.num.min(near, d)
+            far = std.num.max(far, d)
+        }
+    }
+    let inner = near * 0.82 * (near * 0.82)
+    let outer = far * 1.06 * (far * 1.06)
+    let area = v.width * v.height
+    let visible = std.f64.floor(area * DENSITY)
+    let ring = std.f64.PI * (outer - inner) / std.num.max(area, 1.0)
+    let count = std.num.min(MAX_STARS, std.num.max(visible, std.f64.floor(visible * ring)))
+
+    let r = Random { seed: 7 }
+    let out: Vec<Star> = []
+    for _i in 0..count.to_u64() {
+        let angle = r.next() * std.f64.TAU
+        let distance = std.f64.sqrt(r.between(inner, outer))
+        let tone = r.next()
+        let size = r.next()
+        let glow = r.next()
+        let twinkles = r.next() < TWINKLE_SHARE
+        let opacity = if glow < 0.7 { r.between(0.35, 0.62) } else { r.between(0.62, 0.92) }
+        let radius = if size < 0.78 { r.between(0.45, 0.9) } else if size < 0.97 { r.between(0.9, 1.35) } else { r.between(1.35, 1.7) }
+        let delay_ms = r.next() * SPAWN_SPREAD_MS
+        let twinkle_offset = r.between(0.0, std.f64.TAU)
+        let twinkle_speed = if twinkles { r.between(0.28, 0.85) } else { 0.0 }
+        out.push(Star {
+            opacity, radius, delay_ms, twinkle_offset, twinkle_speed,
+            x: std.f64.cos(angle) * distance,
+            y: std.f64.sin(angle) * distance,
+            tone: if tone < 0.7 { .Foreground } else if tone < 0.92 { .Muted } else { .Primary },
+        })
+    }
+    out
+}
+
+/// A phone browser that shows or hides its bars keeps its stars.
+pub fn needs_new_stars(old: View, new: View, coarse: bool) -> bool {
+    if std.f64.abs(old.width - new.width) > 1.0 || old.dpr != new.dpr { return true }
+    let change = std.f64.abs(old.height - new.height)
+    change > 1.0 && !(coarse && change <= PHONE_BARS_PX)
+}
+
+priv fn paint(s: StarsState, now_ms: f64) -> Vec<u8> {
+    let out = web.Canvas2d.new()
+    let v = s.view
+    // The adapter rounds to whole pixels.
+    out.size((std.f64.floor(v.width * v.dpr) / v.dpr).to_f32(), (std.f64.floor(v.height * v.dpr) / v.dpr).to_f32(), v.dpr.to_f32())
+    out.clear_rect(0.0, 0.0, v.width.to_f32(), v.height.to_f32())
+    let (cx, cy) = centre(v)
+    let turn = if s.reduced { 0.0 } else { now_ms * ROTATION_SPEED }
+    let sin = std.f64.sin(turn)
+    let cos = std.f64.cos(turn)
+    let tone: Option<Tone> = .None
+    for i in 0..s.stars.len() {
+        let star = s.stars[i]
+        let x = cx + star.x * cos - star.y * sin
+        let y = cy + star.x * sin + star.y * cos
+        if x < -CULL_MARGIN || x > v.width + CULL_MARGIN || y < -CULL_MARGIN || y > v.height + CULL_MARGIN { continue }
+        let shown = match s.intro {
+            .Since(start) if !s.reduced => std.num.min(1.0, (now_ms - start - star.delay_ms) / SPAWN_FADE_MS),
+            _ => 1.0,
+        }
+        if shown <= 0.0 { continue }
+        let left = 1.0 - shown
+        let pulse = if s.reduced || star.twinkle_speed == 0.0 { 1.0 } else {
+            0.82 + (std.f64.sin(now_ms * 0.0009 * star.twinkle_speed + star.twinkle_offset) + 1.0) / 2.0 * 0.24
+        }
+        if tone != .Some(star.tone) {
+            tone = .Some(star.tone)
+            out.fill_style(match star.tone {
+                .Foreground => s.theme.foreground(),
+                .Muted => s.theme.muted_foreground(),
+                .Primary => s.theme.primary(),
+            })
+        }
+        out.alpha(std.num.min(0.95, star.opacity * pulse * (1.0 - left * left * left)).to_f32())
+        out.begin_path()
+        out.arc(x.to_f32(), y.to_f32(), star.radius.to_f32(), 0.0, std.f64.TAU.to_f32(), false)
+        out.fill()
+    }
+    out.to_vec()
+}
+
+priv fn stars_init(move p: StarsProps) -> StarsState { StarsState { theme: p.theme } }
+
+priv fn stars_draw(_s: StarsState, mut v: web.View<StarsMsg>) {
+    v.leaf("canvas", class: "ui-stars", decorative: true)
+}
+
+priv fn stars_mount(mut s: StarsState, env: web.Env, mut c: web.Cmds<StarsMsg>) {
+    s.reduced = env.motion is .Reduced
+    s.mounted_ms = env.now_ms.to_f64()
+    s.painted_ms = s.mounted_ms
+    c.storage_get(INTRO_KEY, kind: .Session)
+}
+
+priv fn stars_on(mut s: StarsState, move msg: StarsMsg, mut c: web.Cmds<StarsMsg>) {
+    c.skip_draw()
+    match move msg {
+        .Resized(e) => {
+            let next = View { width: e.width.to_f64(), height: e.height.to_f64(), dpr: e.dpr.to_f64() }
+            if next.width == 0.0 || next.height == 0.0 { return }
+            if s.stars.is_empty() || needs_new_stars(s.view, next, s.coarse) { s.stars = generate_stars(next) }
+            s.view = next
+        },
+        .Reduced(on) => s.reduced = on,
+        .Coarse(on) => { s.coarse = on; return },
+        .Seen(before) => {
+            s.intro = if before || s.reduced { .Done } else { .Due }
+            if !before { c.storage_set(INTRO_KEY, "1", kind: .Session) }
+        },
+        .Themed(name) => s.theme = Theme.from_name(name) ?? s.theme,
+        .Frame(at) => {
+            let origin = s.origin_ms ?? (s.mounted_ms - at)
+            s.origin_ms = .Some(origin)
+            if origin + at - s.painted_ms < FRAME_MS { return }
+            s.painted_ms = origin + at
+        },
+    }
+    if s.stars.is_empty() || s.intro is .Asking { return }
+    if s.intro is .Due { s.intro = .Since(s.painted_ms) }
+    c.canvas2d(CANVAS, paint(s, s.painted_ms))
+}
+
+priv fn stars_listen(s: StarsState, mut sub: web.Subs<StarsMsg>) {
+    sub.media("(pointer: coarse)") { on => .Coarse(on) }
+    sub.media("(prefers-reduced-motion: reduce)") { on => .Reduced(on) }
+    sub.resize("canvas", .Select(CANVAS)) { e => .Resized(e) }
+    sub.storage(INTRO_KEY) { move value => .Seen(value is .Some(_)) }
+    sub.broadcast(THEME_TOPIC) { move name => .Themed(move name) }
+    // Nothing moves under reduced motion.
+    if !s.reduced { sub.animation_frame { e => .Frame(e.now_ms) } }
+}
+
+pub fn stars_app() -> web.App<StarsState, StarsMsg, StarsProps> {
+    web.App.from("ui-stars", stars_init, stars_draw, stars_on).listen(stars_listen).on_mount(stars_mount)
+}
+
+/// The slowly turning stars behind the page, first in `<body>`. `wasm` is the address of the
+/// site's WebAssembly.
+pub fn stars<M: std.Storable>(mut v: web.View<M>, theme: Theme, wasm: str) {
+    v.mount(stars_app().with(StarsProps { theme }), src: wasm)
+}

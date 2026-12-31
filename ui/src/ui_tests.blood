@@ -1,0 +1,76 @@
+namespace abran.ui
+
+test "a link is active on its page and the pages below it" {
+    let docs = Link.new("Docs", "/docs/")
+    assert docs.is_active("/docs")
+    assert docs.is_active("/docs/start/")
+    assert !docs.is_active("/docs-old/")
+    assert !Link { label: "Docs", href: "/docs", exact: true }.is_active("/docs/start")
+    assert Link.new("Home", "/").is_active("/")
+    assert !Link.new("Home", "/").is_active("/docs/")
+}
+
+test "a phone keeps its stars when the browser's bars move" {
+    let phone = View { width: 390.0, height: 720.0, dpr: 3.0 }
+    assert !needs_new_stars(phone, View { height: 812.0, ..phone }, true)
+    assert needs_new_stars(phone, View { height: 500.0, ..phone }, true)
+    assert needs_new_stars(phone, View { height: 812.0, ..phone }, false)
+    assert needs_new_stars(phone, View { width: 430.0, ..phone }, true)
+    assert needs_new_stars(phone, View { dpr: 2.0, ..phone }, true)
+}
+
+test "initials come from the first two words" {
+    assert initials("Suna") == "S"
+    assert initials("  Abran   Labs GmbH") == "AL"
+    assert initials("Élodie Ångström") == "ÉÅ"
+}
+
+test "the closest link is the active one" {
+    let links = [Link.new("Home", "/user/"), Link.new("Docs", "/user/docs/")]
+    assert active_index(links, "/user/") == .Some(0)
+    assert active_index(links, "/user/docs/") == .Some(1)
+    assert active_index(links, "/user/docs/start/") == .Some(1)
+    assert active_index(links, "/other/") == .None
+}
+
+priv fn file_menu() -> Vec<MenuRow> {
+    [
+        MenuRow { label: "New file" },
+        MenuRow { label: "Disabled", disabled: true },
+        MenuRow { label: "Share", kind: .Sub },
+        MenuRow { label: "Copy link", inside: true },
+        MenuRow { label: "Send by email", inside: true },
+        MenuRow { kind: .Separator },
+        MenuRow { label: "Streamer mode", kind: .Switch },
+    ]
+}
+
+test "menu keys skip what can't be chosen, stop at the ends and stay in their submenu" {
+    let rows = file_menu()
+    assert menu_step(rows, .None, "ArrowDown") == .Some(0)
+    assert menu_step(rows, .None, "ArrowUp") == .Some(6)
+    assert menu_step(rows, .Some(0), "ArrowDown") == .Some(2)
+    assert menu_step(rows, .Some(2), "ArrowDown") == .Some(6)
+    assert menu_step(rows, .Some(6), "ArrowDown") == .Some(6)
+    assert menu_step(rows, .Some(3), "End") == .Some(4)
+    assert menu_step(rows, .Some(4), "ArrowDown") == .Some(4)
+    assert menu_step([], .None, "Home") == .None
+}
+
+test "typing finds a row, and the same letter again finds the next" {
+    let rows = file_menu()
+    assert menu_find(rows, .Some(0), "s") == .Some(2)
+    assert menu_find(rows, .Some(2), "ss") == .Some(6)
+    assert menu_find(rows, .Some(2), "ST") == .Some(6)
+    assert menu_find(rows, .Some(0), "d") == .None
+}
+
+test "the way to a submenu is the wedge from where the pointer left its row" {
+    let right = web.Rect { left: 300.0, top: 100.0, width: 160.0, height: 60.0 }
+    assert on_the_way(200.0, 120.0, right, 260.0, 135.0)
+    assert !on_the_way(200.0, 120.0, right, 210.0, 145.0)
+    assert !on_the_way(200.0, 120.0, right, 180.0, 120.0)
+    let left = web.Rect { left: 0.0, top: 100.0, width: 160.0, height: 60.0 }
+    assert on_the_way(260.0, 120.0, left, 200.0, 135.0)
+    assert !on_the_way(260.0, 120.0, left, 280.0, 120.0)
+}

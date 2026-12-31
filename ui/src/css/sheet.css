@@ -1,16 +1,3 @@
-/* A Radix dialog, or <dialog class="ui-sheet"> on a page without React. */
-.ui-sheet-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgb(0 0 0 / 0.6);
-  animation: ui-fade-in 500ms ease;
-}
-
-.ui-sheet-scrim[data-state="closed"] {
-  animation: ui-fade-out 300ms ease forwards;
-}
-
 .ui-sheet {
   position: fixed;
   z-index: 50;
@@ -44,16 +31,33 @@
   --sheet-from: -100%;
 }
 
-.ui-sheet[data-state="closed"] {
-  animation: ui-sheet-out 300ms ease forwards;
-}
-
 dialog.ui-sheet:not([open]) {
   display: none;
 }
 
 dialog.ui-sheet::backdrop {
   background: rgb(0 0 0 / 0.6);
+  animation: ui-fade-in 500ms ease;
+}
+
+html:has(> body dialog.ui-sheet[open]) {
+  overflow: hidden;
+}
+
+/* A closed dialog stays in view until it has slid out. */
+dialog.ui-sheet,
+dialog.ui-sheet::backdrop {
+  transition:
+    display 300ms allow-discrete,
+    overlay 300ms allow-discrete;
+}
+
+dialog.ui-sheet:not([open]) {
+  animation: ui-sheet-out 300ms ease forwards;
+}
+
+dialog.ui-sheet:not([open])::backdrop {
+  animation: ui-fade-out 300ms ease forwards;
 }
 
 .ui-sheet__head {
@@ -169,7 +173,7 @@ dialog.ui-sheet::backdrop {
   cursor: pointer;
 }
 
-.ui-sheet-trigger:is(:hover, [data-state="open"]) {
+.ui-sheet-trigger:hover {
   background: var(--ui-hover);
 }
 
@@ -212,10 +216,18 @@ dialog.ui-sheet::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-sheet,
-  .ui-sheet[data-state="closed"],
-  .ui-sheet-scrim,
-  .ui-sheet-scrim[data-state="closed"] {
+  dialog.ui-sheet:is([open], :not([open])),
+  dialog.ui-sheet:is([open], :not([open]))::backdrop {
     animation: none;
+    transition: none;
   }
+}
+
+.ui-sheet-root {
+  display: contents;
+}
+
+/* A drawer or dialog starts at its title, which is no control. */
+:is(.ui-sheet__title, .ui-dialog__title, .ui-account-menu__head):focus {
+  outline: none;
 }

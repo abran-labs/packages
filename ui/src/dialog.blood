@@ -1,0 +1,71 @@
+namespace abran.ui
+
+@derive(Copy, Eq, Show)
+pub enum DialogSize { Normal, Large, XLarge }
+
+pub struct Dialog {
+    /// Unique on the page.
+    pub id: str
+    pub title: str
+    pub description: str = ""
+    /// At most 480, 680 or 880px wide.
+    pub size: DialogSize = .Normal
+    /// Set it when a field has `autofocus`. Otherwise the focus starts at the title.
+    pub starts_in_field: bool = false
+}
+
+/// `trigger` draws the button that opens it and starts with `abran.ui.opens(mut v, id)`.
+/// `wasm` works as in `drawer`.
+pub fn dialog<M: std.Storable>(mut v: web.View<M>, d: Dialog, wasm: str, trigger: (mut web.View<M>) -> (), body: (mut web.View<M>) -> ()) {
+    v.div(class: "ui-dialog-root") { v =>
+        drawer_island(mut v, DrawerProps { links: 0, rows: [] }, wasm)
+        v.div(class: "ui-dialog-root") { v => trigger(mut v) }
+        v.el("dialog", id: d.id, class: "ui-dialog") { v =>
+            v.attr("aria-labelledby", "${d.id}-title")
+            if !d.description.is_empty() { v.attr("aria-describedby", "${d.id}-text") }
+            v.attr("closedby", "any")
+            v.attr("data-size", match d.size { .Normal => "normal", .Large => "large", .XLarge => "x-large" })
+            v.div(class: "ui-dialog__head") { v =>
+                v.div(class: "ui-dialog__titles") { v =>
+                    v.h2(class: "ui-dialog__title", autofocus: !d.starts_in_field, tab: .Skip) { v => v.attr("id", "${d.id}-title"); v.attr("data-edge", "start"); v.text(d.title) }
+                    if !d.description.is_empty() {
+                        v.p(class: "ui-dialog__description") { v => v.attr("id", "${d.id}-text"); v.text(d.description) }
+                    }
+                }
+                icon_button(mut v, "Close", variant: .Ghost, size: .Small, submit: true) { v =>
+                    closes(mut v, d.id)
+                    v.el("svg") { v =>
+                        v.attr("viewBox", "0 0 16 16")
+                        v.attr("fill", "none")
+                        v.attr("stroke", "currentColor")
+                        v.attr("aria-hidden", "true")
+                        v.el("path") { v => v.attr("d", "M12.4446 3.55469L3.55566 12.4436M3.55566 3.55469L12.4446 12.4436") }
+                    }
+                }
+            }
+            body(mut v)
+            // Any button can close the dialog by sending this form.
+            v.el("form", hidden: true) { v => v.attr("id", "${d.id}-close"); v.attr("method", "dialog") }
+            dialog_end(mut v)
+        }
+    }
+}
+
+/// Makes a button open the dialog called `id`.
+pub fn opens<M: std.Storable>(mut v: web.View<M>, id: str) {
+    v.attr("aria-haspopup", "dialog")
+    v.attr("commandfor", id)
+    v.attr("command", "show-modal")
+}
+
+/// Makes a button with `submit: true` close the dialog called `id`.
+pub fn closes<M: std.Storable>(mut v: web.View<M>, id: str) { v.attr("form", "${id}-close") }
+
+/// Scrolls when the dialog is taller than the window. Give one without controls `tabindex="0"`, so keys can scroll it.
+pub fn dialog_body<M: std.Storable>(mut v: web.View<M>, body: (mut web.View<M>) -> ()) {
+    v.div(class: "ui-dialog__body") { v => body(mut v) }
+}
+
+pub fn dialog_footer<M: std.Storable>(mut v: web.View<M>, body: (mut web.View<M>) -> ()) {
+    v.div(class: "ui-dialog__foot") { v => body(mut v) }
+}

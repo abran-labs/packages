@@ -1,0 +1,55 @@
+namespace abran.ui
+
+/// What a piece of code is, which sets its colour.
+@derive(Copy, Eq, Show)
+pub enum Token { Plain, Keyword, Function, Text, Constant, Comment }
+
+priv fn Token.name(t: Token) -> str {
+    match t {
+        .Plain => "",
+        .Keyword => "keyword",
+        .Function => "function",
+        .Text => "string",
+        .Constant => "constant",
+        .Comment => "comment",
+    }
+}
+
+pub struct Code {
+    /// The file's name, or "Terminal".
+    pub label: str
+    pub parts: Vec<(Token, str)>
+    /// Shows a terminal's icon.
+    pub terminal: bool = false
+}
+
+/// A block of code with its name and a copy button, which needs the site's `wasm`. Without it there is no button.
+pub fn code<M: std.Storable>(mut v: web.View<M>, c: Code, wasm: str) {
+    v.div(class: "ui-code") { v =>
+        if c.terminal { v.attr("data-kind", "terminal") }
+        v.div(class: "ui-code__head") { v =>
+            v.span(class: "ui-code__label") { v => v.text(c.label) }
+            if !wasm.is_empty() {
+                let text = ""
+                for part in c.parts { text.push(part.1) }
+                v.mount(copy_app().with(CopyProps { text, label: "Copy code", variant: .Ghost, size: .Normal, words: true }), tag: "span", class: "ui-copy", src: wasm)
+            }
+        }
+        v.pre(tab: .Yes) { v =>
+            v.code { v =>
+                for part in c.parts {
+                    if part.0 is .Plain {
+                        v.text(part.1)
+                    } else {
+                        v.span { v => v.attr("style", "color:var(--shiki-token-${part.0.name()})"); v.text(part.1) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A word or two of code in a sentence.
+pub fn code_inline<M: std.Storable>(mut v: web.View<M>, text: str) {
+    v.code(class: "ui-code-inline") { v => v.text(text) }
+}

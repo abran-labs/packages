@@ -1,0 +1,239 @@
+namespace abran.ui
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Link {
+    pub label: str
+    pub href: str
+    /// The pages below this one are not part of it.
+    pub exact: bool = false
+}
+
+pub fn Link.new(label: str, href: str) -> Link { Link { label: label.clone(), href: href.clone() } }
+
+priv fn without_slash(path: str) -> view str {
+    if path.len() > 1 && path.ends_with("/") { path[0..(path.len() - 1)] } else { path }
+}
+
+/// Whether `path` is this link's page or one below it. The home page has none below it.
+pub fn Link.is_active(link: Link, path: str) -> bool {
+    let here = without_slash(path)
+    let target = without_slash(link.href)
+    if here == target { return true }
+    target != "/" && !link.exact && here.starts_with(target) && here.byte(target.len()) == '/'
+}
+
+/// The closest match, so a home page at `/user/` doesn't also claim `/user/docs/`.
+priv fn active_index(links: [Link], path: str) -> Option<u64> {
+    let best: Option<u64> = .None
+    let longest: u64 = 0
+    for i in 0..links.len() {
+        let length = without_slash(links[i].href).len()
+        if length > longest && links[i].is_active(path) {
+            best = .Some(i)
+            longest = length
+        }
+    }
+    best
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct NavProps {
+    pub links: Vec<Link>
+    pub path: str
+    /// Buttons instead of links, and the topic that hears which one is pressed. `href` is then the value.
+    pub topic: str
+}
+
+/// `None` until the bar has been placed. The stylesheet draws the line until then.
+@derive(Copy, Eq, Show)
+pub enum Bar { None, Placed, Moving }
+
+@derive(Eq, Show)
+pub struct NavState {
+    pub links: Vec<Link>
+    pub topic: str = ""
+    pub active: Option<u64>
+    pub bar: Bar = .None
+    pub row: web.Rect = web.Rect {}
+}
+
+/// The page's address after `navigate.js` or the back button changed it.
+@derive(Eq, Show)
+pub struct Place { pub path: str }
+
+impl web.Route for Place {
+    fn parse(path: str) -> Option<Self> { .Some(Place { path: path[0..(path.find("?") ?? path.len())].clone() }) }
+    fn href(r: Self) -> str { r.path.clone() }
+}
+
+@derive(Eq, Show)
+pub enum NavMsg {
+    Follow(u64)
+    At(Place)
+    Resized
+    Row(Option<web.Rect>)
+    Label(Option<web.Rect>)
+    Settled
+    /// Escape or Enter hides an open tooltip until the pointer or focus comes back to it.
+    Escape
+    Dismissed
+    Other
+}
+
+priv fn nav_init(move p: NavProps) -> NavState {
+    let active: Option<u64> = .None
+    if p.topic.is_empty() {
+        active = active_index(p.links, p.path)
+    } else {
+        for i in 0..p.links.len() { if p.links[i].href == p.path { active = .Some(i) } }
+    }
+    NavState { links: move p.links, topic: move p.topic, active }
+}
+
+priv fn nav_draw(s: NavState, mut v: web.View<NavMsg>) {
+    for i in 0..s.links.len() {
+        let link = s.links[i]
+        v.span(class: "ui-nav__entry") { v =>
+            if i > 0 { v.span(class: "ui-nav__separator", decorative: true) { v => v.text("|") } }
+            if s.topic.is_empty() {
+                v.link(link.href, class: "ui-nav__item") { v =>
+                    // Or `sub.route` changes the address itself, without the page.
+                    v.attr("data-native", "")
+                    if s.active == .Some(i) { v.attr("aria-current", "page") }
+                    v.on(web.CLICK) { e => if e.shift || e.ctrl || e.alt || e.meta { .None } else { .Some(NavMsg.Follow(i)) } }
+                    v.span(class: "ui-nav__label") { v => v.text(link.label) }
+                }
+            } else {
+                v.el("button", class: "ui-nav__item") { v =>
+                    v.attr("type", "button")
+                    v.attr("aria-pressed", yes_no(s.active == .Some(i)))
+                    v.on_click(.Follow(i))
+                    v.span(class: "ui-nav__label") { v => v.text(link.label) }
+                }
+            }
+        }
+    }
+    v.leaf("span", class: "ui-nav__bar", decorative: true)
+}
+
+priv const BAR: str = ".ui-nav__bar"
+
+priv fn nav_on(mut s: NavState, move msg: NavMsg, mut c: web.Cmds<NavMsg>) {
+    match move msg {
+        .Follow(i) => {
+            s.active = .Some(i)
+            if !s.topic.is_empty() { c.broadcast(s.topic, s.links[i].href) }
+            c.measure("row", .Root)
+        },
+        .At(place) => {
+            let active = active_index(s.links, place.path)
+            if active == s.active { c.skip_draw(); return }
+            s.active = active
+            c.measure("row", .Root)
+        },
+        .Resized => { c.skip_draw(); c.measure("row", .Root) },
+        .Row(rect) => {
+            c.skip_draw()
+            s.row = rect ?? web.Rect {}
+            if s.row.width == 0.0 {
+                s.bar = .None
+                c.remove_attr(.Root, "data-measured")
+            } else {
+                c.measure("label", .Select(".ui-nav__item:is([aria-current], [aria-pressed=\"true\"]) .ui-nav__label"))
+            }
+        },
+        .Label(rect) => { c.skip_draw(); place_bar(mut s, rect, mut c) },
+        .Settled => {
+            c.skip_draw()
+            if s.bar is .Placed {
+                s.bar = .Moving
+                c.set_attr(.Root, "data-measured", "moving")
+            }
+        },
+        .Escape => {
+            c.skip_draw()
+            c.set_attr_all(".ui-tip", "data-dismissed", "", doc: true)
+            // Measuring makes the browser apply the attribute before it goes again.
+            c.measure("dismissed", .Root)
+        },
+        .Dismissed => { c.skip_draw(); c.remove_attr_all(".ui-tip", "data-dismissed", doc: true) },
+        .Other => c.skip_draw(),
+    }
+}
+
+priv fn place_bar(mut s: NavState, label: Option<web.Rect>, mut c: web.Cmds<NavMsg>) {
+    let .Some(rect) = label else {
+        c.set_style(.Select(BAR), "opacity", "0")
+        return
+    }
+    let width = std.num.max(14.0f32, std.f32.round(rect.width - 8.0))
+    // The last letter's spacing is part of the label; 1px moves the line back under the text.
+    let left = rect.left - s.row.left + (rect.width - width) / 2.0 - 1.0
+    c.set_style(.Select(BAR), "left", "${left}px")
+    c.set_style(.Select(BAR), "width", "${width}px")
+    c.set_style(.Select(BAR), "opacity", "1")
+    if s.bar is .None {
+        s.bar = .Placed
+        c.set_attr(.Root, "data-measured", "placed")
+        c.request_frame("settled")
+    }
+}
+
+priv fn nav_listen(s: NavState, mut sub: web.Subs<NavMsg>) {
+    if s.topic.is_empty() { sub.route<Place, NavMsg> { move place => .At(move place) } }
+    sub.resize("row", .Root) { _e => .Resized }
+    sub.measured("row") { rect => .Row(rect) }
+    sub.measured("label") { rect => .Label(rect) }
+    sub.frame("settled") { _e => .Settled }
+    sub.window_key("escape") { move e => match e.key.key { "Escape" | "Enter" => .Escape, _ => .Other } }
+    sub.measured("dismissed") { _rect => .Dismissed }
+}
+
+pub fn nav_app() -> web.App<NavState, NavMsg, NavProps> {
+    web.App.from("ui-nav", nav_init, nav_draw, nav_on).listen(nav_listen)
+}
+
+pub struct Nav {
+    pub links: Vec<Link>
+    /// The page's own address, to mark its link.
+    pub path: str
+    pub label: str = "Primary"
+    /// Fits about five items on a phone.
+    pub compact: bool = false
+}
+
+/// The bar on its own. The header has one already.
+pub fn nav<M: std.Storable>(mut v: web.View<M>, n: Nav, wasm: str) {
+    nav_bar(mut v, n.label, n.compact, NavProps { links: n.links.clone(), path: n.path.clone(), topic: "" }, wasm)
+}
+
+pub struct Tabs {
+    /// Unique on the page. A site's island hears the value with `sub.broadcast(abran.ui.tabs_topic(id)) { ... }`.
+    pub id: str
+    pub label: str
+    /// The value and the text of each button.
+    pub tabs: Vec<(str, str)>
+    pub active: str
+    pub compact: bool = false
+}
+
+pub fn tabs_topic(id: str) -> str { "ui-tabs:$id" }
+
+/// The same bar with buttons that change something on the page.
+pub fn nav_tabs<M: std.Storable>(mut v: web.View<M>, t: Tabs, wasm: str) {
+    let links = [Link.new(tab.1, tab.0) for tab in t.tabs]
+    nav_bar(mut v, t.label, t.compact, NavProps { links, path: t.active.clone(), topic: tabs_topic(t.id) }, wasm)
+}
+
+priv fn nav_bar<M: std.Storable>(mut v: web.View<M>, label: str, compact: bool, props: NavProps, wasm: str) {
+    v.nav(class: "ui-nav", label: label) { v =>
+        if compact { v.attr("data-density", "compact") }
+        if wasm.is_empty() {
+            let state = nav_init(props.clone())
+            let html = web.render_view<NavMsg>() { v => nav_draw(state, mut v) }
+            v.div(class: "ui-nav__row") { v => v.html(web.Html.trusted(html)) }
+        } else {
+            v.mount(nav_app().with(props.clone()), class: "ui-nav__row", src: wasm)
+        }
+    }
+}

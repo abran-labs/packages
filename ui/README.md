@@ -1,83 +1,52 @@
-![AbranLabs UI banner showing a page with a bar and a button beside the name](https://raw.githubusercontent.com/abran-labs/packages/main/.github/assets/ui-banner.svg)
+![AbranLabs UI banner showing a page with a bar and a button beside the name](../.github/assets/ui-banner.svg)
 
 # AbranLabs UI
 
-[![npm](https://img.shields.io/npm/v/@abran-labs/ui)](https://www.npmjs.com/package/@abran-labs/ui)
-
 **One look for every AbranLabs website.**
-
-Page shell, controls and colour themes in plain CSS and TypeScript, with React wrappers. Dark only.
 
 ## Install
 
 ```sh
-bun add @abran-labs/ui
+web=https://github.com/anomalyco/blood-web.git
+rev=7fa7b4e35525c610d31d289cbc2b05f0baa4982f
+blood pkg add $web --rev $rev --path pkg/web --name web
+blood pkg add $web --rev $rev --path pkg/web/build --name web.build --caps .Fs --caps .Stdio
+blood pkg add https://github.com/abran-labs/packages.git --tag ui-v0.0.1 --path ui --name abran.ui
 ```
 
-## Use
+Keep `blood-web` on this exact commit.
 
-```tsx
-import "@abran-labs/ui/fonts-inline.css";
-import "@abran-labs/ui/styles.css";
+## Make a page
 
-import { AccountMenu } from "@abran-labs/ui/react/account-menu";
-import { Header } from "@abran-labs/ui/react/header";
-import { Nav } from "@abran-labs/ui/react/nav";
-import { Stars } from "@abran-labs/ui/react/stars";
-
-const links = [{ label: "Home", href: "/" }, { label: "Docs", href: "/docs/" }];
-const rows = [{ id: "logout", label: "Log out", href: "/logout" }];
-
-<Stars />
-<Header
-  nav={<Nav links={links} pathname={pathname} />}
-  account={<AccountMenu user={user} rows={rows} links={links} pathname={pathname} login={{ href: "/login" }} />}
-/>
+```blood
+let assets = abran.ui.publish { name, move bytes => site.add_asset_bytes(name, move bytes) }
+let wasm = site.add_asset("site.wasm", "site.wasm")?
+let header = abran.ui.Header {
+    links: [abran.ui.Link.new("Home", "/"), abran.ui.Link.new("Docs", "/docs/")],
+    path: "/",
+    wasm: wasm.clone(),
+}
+site.add_html("/", abran.ui.page(web.Head { title: "Home", ..assets.head() }, .Blood) { v =>
+    abran.ui.stars(mut v, .Blood, wasm)
+    abran.ui.header(mut v, header)
+    v.main { v => v.h1(class: "ui-wordmark") { v => v.text("Home") } }
+    abran.ui.footer(mut v, abran.ui.Footer { copyright: "© 2026 AbranLabs" })
+})
 ```
 
-## Pick a theme
+`site` is a `web.build.Site`, and `site.wasm` is built from this:
 
-`nova`, `apex`, `void`, `nebula`, `solstice`, `aurora`, `lunar` or `blood`. Set it on `<html>`, or on any element for just that part of the page:
-
-```html
-<html data-ui-theme="aurora">
+```blood
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_all_prod(abran.ui.mounts, op, h, arg, input, mut out)
+}
 ```
 
-## Imports
+[`gallery`](gallery) is a full site with every part in use.
 
-| Import | For |
-| --- | --- |
-| `styles.css` | Everything. Plain HTML and Tailwind 3 |
-| `styles.layer.css` | The same in `@layer components`. Tailwind 4 |
-| `fonts-inline.css`, `fonts.css` | Inter and OpenMono, with the Latin letters in the CSS or all as separate files |
-| `themes.css`, `themes/<name>.css` | Only the theme colours |
-| `react`, `react/<name>` | React wrappers |
-| `browser.js` | Stars, bar, tooltips and drawers for a page without a bundler |
-| `tailwind/v3`, `tailwind/v4.css` | The colours as Tailwind names |
+## Themes
 
-The main import has the functions without React, and `themes`, a list for pickers.
-
-**Tailwind 3:** add the preset and import `styles.css` before your own CSS. Never import `styles.layer.css`.
-
-```js
-import ui from "@abran-labs/ui/tailwind/v3";
-export default { presets: [ui], content: ["./src/**/*.{astro,tsx}"] };
-```
-
-**Tailwind 4:**
-
-```css
-@import "tailwindcss";
-@import "@abran-labs/ui/styles.layer.css";
-@import "@abran-labs/ui/tailwind/v4.css";
-```
-
-**Pages built once for everyone:** give `AccountMenu` `prerendered`, and have the server set `<html data-session="guest">` or any other value for someone signed in.
-
-**Without React:** use the same class names. [`gallery/plain.html`](https://github.com/abran-labs/packages/blob/main/ui/gallery/plain.html) is a full page.
-
-## Add a theme
-
-Add `themes/<name>.json`. That is the only step. The build stops if a colour is invalid or text would be hard to read. Set `primaryText` when `primary` is too dark for text on the background.
+`nova`, `apex`, `void`, `nebula`, `solstice`, `aurora`, `lunar` and `blood`. Give one to `page` and `stars`, or set `data-ui-theme` on any element for just that part of the page.
 
 Other people's work in here is listed in [THIRD_PARTY.md](THIRD_PARTY.md).

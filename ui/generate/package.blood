@@ -1,0 +1,10 @@
+/// Checks `themes/` and writes the stylesheet, themes and fonts into `src/generated/` as Blood.
+Package {
+    name: "abran.ui.generate"
+    entry: "abran.ui.generate.main"
+    caps: [.Fs, .Stdio]
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "color", source: .Blood }
+    ]
+}

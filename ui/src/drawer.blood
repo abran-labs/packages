@@ -1,0 +1,251 @@
+namespace abran.ui
+
+/// What is in a drawer that closes it: each of its links, and some rows below them.
+@derive(Eq, Show, Default, web.Wire)
+pub struct DrawerProps { pub links: u64, pub rows: Vec<RowKind> }
+
+@derive(Eq, Show)
+pub struct DrawerState {
+    pub parts: DrawerProps
+    /// The press began beside the dialog. Selecting text can end there too.
+    pub beside: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum DrawerMsg {
+    Open
+    Down(bool)
+    Beside
+    Close
+    /// Tab, and whether it goes backwards.
+    Tab(bool)
+    AtEnd(bool)
+    AtStart(bool)
+}
+
+/// What Tab stops at.
+priv const STOP: str = ":is(a[href], button, input, select, textarea, [tabindex=\"0\"]):not(:disabled, [tabindex=\"-1\"], [hidden] *)"
+
+/// The first or last stop of the open dialog, if it has the focus.
+priv fn focused_edge(last: bool) -> str {
+    if last {
+        "dialog[open] ${STOP}:focus:not(:has(${STOP}, ~ ${STOP}, ~ * ${STOP})):not(dialog[open] :has(~ ${STOP}, ~ * ${STOP}) *)"
+    } else {
+        "dialog[open] [data-edge=\"start\"]:focus, dialog[open] ${STOP}:focus:not(${STOP} *, ${STOP} ~ *, :has(${STOP}) ~ *):not(dialog[open] :is(${STOP} ~ *, :has(${STOP}) ~ *) *)"
+    }
+}
+
+priv fn drawer_init(move p: DrawerProps) -> DrawerState { DrawerState { parts: move p } }
+
+/// A key press clicks at 0, 0.
+priv fn is_beside(e: web.PointerEvent) -> bool {
+    if e.x == 0.0 && e.y == 0.0 { return false }
+    e.local_x < 0.0 || e.local_x > e.width || e.local_y < 0.0 || e.local_y > e.height
+}
+
+/// Browsers open and close dialogs themselves through `commandfor` and `closedby`. This does it for
+/// the ones that don't know those yet, such as Safari before 26.2, and closes a drawer whose link
+/// stays on the page.
+priv fn drawer_client(s: DrawerState, mut v: web.View<DrawerMsg>) {
+    // Only what has an event: the content of the server's HTML stays as it is.
+    v.div { v =>
+        v.el("button", key: "trigger") { v => v.on_click(.Open) }
+    }
+    v.el("dialog", key: "dialog") { v =>
+        v.on(web.POINTER_DOWN) { e => .Some(DrawerMsg.Down(is_beside(e))) }
+        v.on(web.KEY_DOWN) { e => if e.key == "Tab" { .Some(DrawerMsg.Tab(e.shift)) } else { .None } }
+        v.on(web.CLICK) { e => if is_beside(e) { .Some(DrawerMsg.Beside) } else { .None } }
+        if s.parts.links > 0 || !s.parts.rows.is_empty() {
+            v.leaf("div")
+            v.nav { v => for _i in 0..s.parts.links { v.el("a") { v => v.on_click(.Close) } } }
+            if !s.parts.rows.is_empty() {
+                v.div { v =>
+                    for kind in s.parts.rows {
+                        match kind {
+                            .Link => v.el("a") { v => v.on_click(.Close) },
+                            .Post => v.leaf("button"),
+                            .Item => v.div { v => v.on_click(.Close) },
+                            _ => v.leaf("div"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn drawer_on(mut s: DrawerState, move msg: DrawerMsg, mut c: web.Cmds<DrawerMsg>) {
+    let dialog = web.Id.root().child("dialog")
+    c.skip_draw()
+    match msg {
+        // Or the browser would open it a second time.
+        .Open => { c.prevent_default(); c.show_modal(dialog) },
+        .Down(beside) => s.beside = beside,
+        .Beside => if s.beside { c.close_dialog(dialog) },
+        .Close => c.close_dialog(dialog),
+        // Tab goes round inside the dialog. From one edge the focus first jumps to the other one, and
+        // the browser then moves it one stop further.
+        .Tab(back) => c.measure(if back { "start" } else { "end" }, .Select(focused_edge(!back))),
+        .AtEnd(yes) => if yes { c.focus_target(.Select("dialog[open] [data-edge=\"start\"]"), prevent_scroll: true) },
+        .AtStart(yes) => if yes { c.focus_target(.Select("dialog[open] [data-edge=\"end\"]"), prevent_scroll: true) },
+    }
+}
+
+priv fn drawer_listen(_s: DrawerState, mut sub: web.Subs<DrawerMsg>) {
+    sub.measured("end") { rect => .AtEnd(rect is .Some(_)) }
+    sub.measured("start") { rect => .AtStart(rect is .Some(_)) }
+}
+
+pub fn drawer_app() -> web.App<DrawerState, DrawerMsg, DrawerProps> {
+    web.App.from("ui-drawer", drawer_init, drawer_client, drawer_on).listen(drawer_listen)
+}
+
+/// Lets `drawer_app` run the element it is called in.
+priv fn drawer_island<M: std.Storable>(mut v: web.View<M>, parts: DrawerProps, wasm: str) {
+    if wasm.is_empty() { return }
+    v.attr("data-bw-island", "ui-drawer")
+    v.attr("data-bw-props", web.hex_encode(web.encode(parts)))
+    v.attr("data-bw-src", wasm)
+    v.attr("data-bw-feat", "host")
+}
+
+pub struct Drawer {
+    /// Unique on the page.
+    pub id: str
+    pub title: str
+    pub left: bool = false
+}
+
+/// A panel from the side of the window. It takes the theme around it. `trigger` adds the look and label of the button that opens it.
+/// `wasm` is for browsers without `commandfor`, such as Safari before 26.2. Leave it empty in an island
+/// of your own, or that island hears nothing from the drawer's content.
+pub fn drawer<M: std.Storable>(mut v: web.View<M>, d: Drawer, wasm: str, trigger: (mut web.View<M>) -> (), body: (mut web.View<M>) -> ()) {
+    drawer_frame(mut v, d.id, d.title, false, DrawerProps { links: 0, rows: [] }, wasm, trigger) { v =>
+        if d.left { v.attr("data-side", "left") }
+        drawer_title(mut v, d.title)
+        body(mut v)
+    }
+}
+
+/// The dialog is outside `ui-phone-only`: hidden by a wider window while open, it would still block the page.
+priv fn drawer_frame<M: std.Storable>(
+    mut v: web.View<M>,
+    id: str,
+    label: str,
+    phone_only: bool,
+    parts: DrawerProps,
+    wasm: str,
+    trigger: (mut web.View<M>) -> (),
+    body: (mut web.View<M>) -> (),
+) {
+    v.div(class: "ui-sheet-root") { v =>
+        drawer_island(mut v, parts, wasm)
+        v.div(class: if phone_only { "ui-phone-only" } else { "ui-sheet-root" }) { v =>
+            v.el("button") { v =>
+                v.attr("type", "button")
+                opens(mut v, id)
+                trigger(mut v)
+            }
+        }
+        v.el("dialog", id: id, class: "ui-sheet") { v =>
+            v.attr("aria-label", label)
+            v.attr("closedby", "any")
+            body(mut v)
+            v.el("form") { v =>
+                v.attr("method", "dialog")
+                v.el("button", class: "ui-sheet__close", label: "Close menu") { v => v.html(Icon.Close.svg()) }
+            }
+            dialog_end(mut v)
+        }
+    }
+}
+
+/// Where the focus jumps to when Shift+Tab leaves the first stop.
+priv fn dialog_end<M: std.Storable>(mut v: web.View<M>) {
+    v.span(tab: .Skip) { v => v.attr("data-edge", "end") }
+}
+
+priv fn drawer_title<M: std.Storable>(mut v: web.View<M>, title: str) {
+    v.div(class: "ui-sheet__head") { v =>
+        v.h2(class: "ui-sheet__title", autofocus: true, tab: .Skip) { v => v.attr("data-edge", "start"); v.text(title) }
+    }
+}
+
+/// Links as the rows of a drawer. `path` is the page's own address, to mark its link.
+pub fn drawer_links<M: std.Storable>(mut v: web.View<M>, links: [Link], path: str) {
+    let active = active_index(links, path)
+    v.nav(class: "ui-sheet__list", label: "Primary") { v =>
+        for i in 0..links.len() {
+            v.link(links[i].href, class: "ui-sheet__link") { v =>
+                if active == .Some(i) { v.attr("aria-current", "page") }
+                v.text(links[i].label)
+            }
+        }
+    }
+}
+
+/// A row of the profile menu in the drawer. `menu` is the menu it belongs to.
+priv fn drawer_row<M: std.Storable>(mut v: web.View<M>, row: MenuRow, menu: str, wasm: str) {
+    match row.kind {
+        .Link | .Post => v.el(if row.kind is .Link { "a" } else { "button" }, class: "ui-account-menu__row") { v =>
+            row_target(row, menu, mut v)
+            account_row_body(row, mut v)
+        },
+        // The drawer listens on the outer element: the inner one belongs to the row's own island.
+        _ => v.div(class: "ui-sheet-root") { v =>
+            let props = SheetRowProps { menu: menu.clone(), row: row.clone() }
+            if wasm.is_empty() {
+                let html = web.render_view<SheetRowMsg>() { v => sheet_row_draw(props, mut v) }
+                v.html(web.Html.trusted(html))
+            } else {
+                v.mount(sheet_row_app().with(move props), class: "ui-sheet-root", src: wasm)
+            }
+        },
+    }
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct SheetRowProps { pub menu: str, pub row: MenuRow }
+
+@derive(Eq, Show)
+pub enum SheetRowMsg { Click, Said(str) }
+
+priv fn sheet_row_init(move p: SheetRowProps) -> SheetRowProps { p }
+
+priv fn sheet_row_draw(s: SheetRowProps, mut v: web.View<SheetRowMsg>) {
+    let switches = !(s.row.kind is .Item)
+    v.el("button", class: "ui-account-menu__row") { v =>
+        v.attr("type", "button")
+        if switches {
+            v.attr("role", "switch")
+            v.attr("aria-checked", yes_no(s.row.on))
+        }
+        v.on_click(.Click)
+        account_row_body(s.row, mut v)
+        if switches {
+            v.span(class: "ui-switch", decorative: true) { v => v.attr("data-state", if s.row.on { "checked" } else { "unchecked" }) }
+        }
+    }
+}
+
+priv fn sheet_row_on(mut s: SheetRowProps, move msg: SheetRowMsg, mut c: web.Cmds<SheetRowMsg>) {
+    match move msg {
+        .Click => {
+            let said = s.row.id.clone()
+            if !(s.row.kind is .Item) {
+                s.row.on = !s.row.on
+                said.push(if s.row.on { "=on" } else { "=off" })
+            }
+            c.broadcast(menu_topic(s.menu), said)
+        },
+        .Said(said) => if is_said(s.row, said) is .Some(on) { s.row.on = on },
+    }
+}
+
+priv fn sheet_row_listen(s: SheetRowProps, mut sub: web.Subs<SheetRowMsg>) {
+    sub.broadcast(menu_topic(s.menu)) { move said => .Said(move said) }
+}
+
+pub fn sheet_row_app() -> web.App<SheetRowProps, SheetRowMsg, SheetRowProps> {
+    web.App.from("ui-sheet-row", sheet_row_init, sheet_row_draw, sheet_row_on).listen(sheet_row_listen)
+}

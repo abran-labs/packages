@@ -1,0 +1,32 @@
+namespace abran.ui
+
+/// Square and see-through. A line separates its children.
+pub fn panel<M: std.Storable>(mut v: web.View<M>, body: (mut web.View<M>) -> ()) {
+    v.div(class: "ui-panel") { v => body(mut v) }
+}
+
+pub fn panel_section<M: std.Storable>(mut v: web.View<M>, body: (mut web.View<M>) -> ()) {
+    v.div(class: "ui-panel__section") { v => body(mut v) }
+}
+
+/// Panels side by side, as many as fit.
+pub fn panel_grid<M: std.Storable>(mut v: web.View<M>, body: (mut web.View<M>) -> ()) {
+    v.div(class: "ui-panel-grid") { v => body(mut v) }
+}
+
+/// A whole panel as a link.
+pub fn panel_link<M: std.Storable>(mut v: web.View<M>, href: str, body: (mut web.View<M>) -> ()) {
+    v.link(href, class: "ui-panel") { v => body(mut v) }
+}
+
+/// Three numbers beside each other, each with its name.
+pub fn stats<M: std.Storable>(mut v: web.View<M>, items: [(str, str)]) {
+    v.dl(class: "ui-stats") { v =>
+        for item in items {
+            v.div { v =>
+                v.dt(class: "ui-label") { v => v.text(item.0) }
+                v.dd { v => v.text(item.1) }
+            }
+        }
+    }
+}

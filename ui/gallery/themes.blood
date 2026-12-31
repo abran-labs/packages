@@ -1,0 +1,76 @@
+/// The Themes page: every theme on a panel with a button to use it.
+namespace abran.ui.gallery
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Props { pub theme: abran.ui.Theme = .Nova }
+
+@derive(Copy, Eq, Show)
+pub enum Msg { Use(abran.ui.Theme), Now(abran.ui.Theme) }
+
+priv struct Page { path: str, title: str, heading: str, lead: str }
+
+priv fn pages() -> Vec<Page> {
+    [
+        Page { path: "/", title: "Themes", heading: "One look for every site", lead: "Pick a theme. Everything on the page follows it." },
+        Page { path: "/shell/", title: "Shell", heading: "Shell", lead: "The bar, profile menu, phone drawer and footer around every page." },
+        Page { path: "/controls/", title: "Controls", heading: "Controls", lead: "Buttons, menus, fields and dialogs." },
+        Page { path: "/surfaces/", title: "Surfaces", heading: "Surfaces", lead: "Square, see-through panels, tables and code." },
+    ]
+}
+
+priv fn init(move p: Props) -> Props { p }
+
+priv fn on(mut s: Props, move msg: Msg, mut c: web.Cmds<Msg>) {
+    match msg {
+        .Use(theme) => { s.theme = theme; abran.ui.set_theme(mut c, theme) },
+        .Now(theme) => s.theme = theme,
+    }
+}
+
+priv fn draw(s: Props, mut v: web.View<Msg>) {
+    for theme in abran.ui.Theme.all() { card(theme, theme == s.theme, mut v) }
+}
+
+priv fn listen(_s: Props, mut sub: web.Subs<Msg>) {
+    sub.broadcast(abran.ui.THEME_TOPIC) { move name => .Now(abran.ui.Theme.from_name(name) ?? .Nova) }
+}
+
+priv fn card(theme: abran.ui.Theme, active: bool, mut v: web.View<Msg>) {
+    abran.ui.panel(mut v) { v =>
+        v.class("g-theme")
+        v.attr("data-ui-theme", theme.name())
+        v.div { v =>
+            v.h2(class: "ui-wordmark") { v => v.text(theme.label()) }
+            v.p { v => v.text(theme.description()) }
+        }
+        v.ul(class: "g-swatches", label: "Colours") { v =>
+            for name in ["primary", "primary-text", "accent", "accent-foreground"] {
+                v.li { v =>
+                    v.attr("style", "background:var(--ui-$name)")
+                    v.attr("title", "--ui-$name")
+                }
+            }
+        }
+        v.div(class: "g-theme__foot") { v =>
+            v.code { v => v.text(theme.name()) }
+            abran.ui.button(mut v, variant: if active { .Neutral } else { .Accent }) { v =>
+                v.attr("aria-pressed", if active { "true" } else { "false" })
+                v.attr("aria-label", "Use ${theme.label()}")
+                v.on_click(.Use(theme))
+                v.text(if active { "In use" } else { "Use" })
+            }
+        }
+    }
+}
+
+priv fn app() -> web.App<Props, Msg, Props> { web.App.from("gallery", init, draw, on).listen(listen) }
+
+priv fn mounts(mut m: web.Mounts) {
+    abran.ui.mounts(mut m)
+    m.mount_prod(app())
+}
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_all_prod(mounts, op, h, arg, input, mut out)
+}

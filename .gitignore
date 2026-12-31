@@ -1,8 +1,5 @@
-node_modules
-dist
+target
 notes
 *.log
-*.tgz
 .env*
-.npmrc
 .DS_Store

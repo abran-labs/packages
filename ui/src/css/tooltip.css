@@ -5,17 +5,49 @@
   font: 530 11px/16px var(--ui-font-sans); letter-spacing: 0.05px; font-variant-numeric: tabular-nums;
   color: var(--ui-foreground); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: geometricPrecision;
   overflow-wrap: break-word; user-select: none; pointer-events: none;
-  transform-origin: var(--radix-tooltip-content-transform-origin, center);
   animation: ui-tooltip-in 120ms ease-out;
 }
 .ui-tooltip:has(> .ui-keys) { gap: 6px; padding-right: 5px; }
-.ui-tooltip[data-state="closed"] { animation: ui-tooltip-out 80ms ease-in forwards; }
-
-/* The shared element of core/tooltip.ts */
-.ui-tooltip[popover] { position: fixed; inset: auto; margin: 0; border: 0; overflow: visible; }
-.ui-tooltip[popover]:not(:popover-open) { display: none; }
 
 @keyframes ui-tooltip-in { from { opacity: 0; transform: scale(0.96); } }
-@keyframes ui-tooltip-out { to { opacity: 0; transform: scale(0.96); } }
-@media (prefers-reduced-motion: reduce) { .ui-tooltip, .ui-tooltip[data-state="closed"] { animation: none; } }
-@media (forced-colors: active) { .ui-tooltip, .ui-tooltip[popover] { border: 1px solid CanvasText; } }
+@media (prefers-reduced-motion: reduce) { .ui-tooltip { animation: none; } }
+@media (forced-colors: active) { .ui-tooltip { border: 1px solid CanvasText; } }
+
+/* <span class="ui-tip"><button>…</button><span class="ui-tooltip">…</span></span> needs no script.
+   After 600ms under the mouse; at once from the keyboard, or within 300ms of another one. */
+@property --ui-tip-wait { syntax: "<time>"; inherits: true; initial-value: 600ms; }
+@property --ui-tip-delay { syntax: "<time>"; inherits: true; initial-value: 600ms; }
+@property --ui-tip-hovered { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --ui-tip-focused { syntax: "<integer>"; inherits: true; initial-value: 0; }
+body { transition: --ui-tip-wait 0s 300ms; }
+body:has(.ui-tip:hover) { --ui-tip-wait: 0ms; transition-delay: 600ms; }
+/* Pressing the control uses its tooltip up, until the pointer or the focus comes back. A long delay holds
+   a value for as long as it stays. Only a property missing from the list is let go again. */
+.ui-tip { display: contents; anchor-scope: --ui-tip; --ui-tip-delay: var(--ui-tip-wait); --ui-tip-hovered: 0; --ui-tip-focused: 0; transition: none; }
+.ui-tip:hover { transition: --ui-tip-delay 0s 1000000s, --ui-tip-hovered 0s 1000000s; }
+.ui-tip:has(:focus-visible) { transition: --ui-tip-focused 0s 1000000s; }
+.ui-tip:hover:has(:focus-visible) { transition: --ui-tip-delay 0s 1000000s, --ui-tip-hovered 0s 1000000s, --ui-tip-focused 0s 1000000s; }
+/* An open menu takes the pointer away from its button. Getting it back is no new hover. */
+.ui-tip:has(> .ui-menu-root :focus-visible) { transition: --ui-tip-delay 0s 1000000s, --ui-tip-hovered 0s 1000000s, --ui-tip-focused 0s 1000000s; }
+/* One at a time: the one under the mouse takes over from the one with the focus. */
+body:has(.ui-tip:hover) .ui-tip:has(:focus-visible):not(:hover) { --ui-tip-focused: 1; transition: --ui-tip-focused 0s var(--ui-tip-wait); }
+.ui-tip.ui-tip:is(:active, [data-dismissed], :has([aria-expanded="true"])) { --ui-tip-hovered: 1; --ui-tip-focused: 1; transition: --ui-tip-delay 0s 1000000s; }
+.ui-tip > :not(.ui-tooltip, .ui-menu-root) { anchor-name: --ui-tip; }
+.ui-tip > .ui-menu-root > :first-child { anchor-name: --ui-tip, --ui-menu; }
+.ui-tip > .ui-tooltip {
+  position: fixed; position-anchor: --ui-tip; inset: 8px 8px calc(anchor(top) + 4px); align-self: end; justify-self: anchor-center;
+  position-try-fallbacks: flip-block; transform-origin: bottom; visibility: hidden; opacity: 0; animation: none;
+  transition: opacity 80ms ease-in, visibility 0s 80ms;
+}
+.ui-tip > .ui-tooltip[data-side="bottom"] { inset: calc(anchor(bottom) + 4px) 8px 8px; align-self: start; transform-origin: top; }
+.ui-tip:is(:hover, :has(:focus-visible)) > .ui-tooltip {
+  visibility: visible; transition: opacity 80ms ease-in; animation: ui-tooltip-in 120ms ease-out backwards;
+}
+.ui-tip:has(:focus-visible) > .ui-tooltip { opacity: calc(1 - var(--ui-tip-focused)); }
+.ui-tip:hover > .ui-tooltip { opacity: calc(1 - var(--ui-tip-hovered)); animation-delay: var(--ui-tip-delay); }
+.ui-tip:hover:has(:focus-visible) > .ui-tooltip { opacity: calc(1 - var(--ui-tip-hovered) * var(--ui-tip-focused)); animation-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-tip > .ui-tooltip { transition: none; }
+  .ui-tip:is(:hover, :has(:focus-visible)) > .ui-tooltip { animation-duration: 1ms; }
+}
+@supports not (anchor-name: --ui-tip) { .ui-tip > .ui-tooltip { display: none; } }
