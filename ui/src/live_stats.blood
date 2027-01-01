@@ -49,7 +49,8 @@ priv fn rolling(mut v: web.View<LiveStatsMsg>, old: str, new: str, turn: u64) {
             let key = if same { "$back" } else { "$back-$turn" }
             if same { v.span(key: key) { v => v.text(now[i]) } } else {
                 v.span(key: key, class: "ui-roll__place") { v =>
-                    v.span(class: "ui-roll__old") { v => v.text(before) }
+                    // An empty one has no baseline, and would push the line down.
+                    if !before.is_empty() { v.span(class: "ui-roll__old") { v => v.text(before) } }
                     v.span(class: "ui-roll__new") { v => v.text(now[i]) }
                 }
             }
