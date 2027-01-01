@@ -16,8 +16,8 @@ pub fn morph_configure(h: u64, root: u32, options: [u8]) needs { abran.ui.morph.
 }
 
 @export("morph_update")
-pub fn morph_update(h: u64, root: u32, text: [u8], cursor: i32) needs { abran.ui.morph.Dom } {
-    abran.ui.morph.engine_update(h, root, text, cursor, abran.ui.morph.plugin)
+pub fn morph_update(h: u64, root: u32, text: [u8], cursor: i32) {
+    abran.ui.morph.engine_update(h, root, text, cursor)
 }
 
 @export("morph_flush")
