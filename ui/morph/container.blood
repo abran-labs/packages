@@ -28,7 +28,7 @@ pub struct ContainerResize {
 }
 
 pub fn container_size(root: u32) -> ContainerSize needs { Dom } {
-    let raw: Vec<f64> = [0.0, 0.0]
+    let raw: [f64; 2] = [0.0, 0.0]
     Dom.sizes([root], mut raw)
     ContainerSize { w: raw[0], h: raw[1] }
 }

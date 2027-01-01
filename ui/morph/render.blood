@@ -68,7 +68,7 @@ priv fn render_clip(u: EngineUnit, plugins: [Plugin], font: u32, style: [f64], s
     let any = for s in segments { if box_slot(plugins, s) { break true } } else { false }
     let previous = for s in u.rendered { if box_slot(plugins, s) { break true } } else { false }
     if !any && !previous { return SlotClip {} }
-    let m = Vec.filled<f64>(4, 0.0)
+    let m: [f64; 4] = [0.0; 4]
     if !Dom.ink(font, u.ink, mut m) { return SlotClip {} }
     let features = Dom.features()
     if features & 1 == 0 { return SlotClip {} }
@@ -164,7 +164,7 @@ pub fn EngineUnit.begin(mut u: EngineUnit, plugins: [Plugin], update: EngineUpda
 priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut work: RenderWork) needs { Dom } {
     let root = u.root
     let old: Option<ContainerSize> = if u.initial { .None } else { .Some(container_size(root)) }
-    let style = Vec.filled<f64>(8, 0.0)
+    let style: [f64; 8] = [0.0; 8]
     let font: u32 = 0
     let shaping: Option<Shaping> = .None
     if !u.initial {
@@ -372,7 +372,7 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
             if w.old.is_none() {
                 provide { Browser(root) } { w.outgoing = .Some(render_read_split(u, [], .None, [])) }
             } else if w.outgoing.is_none() && !w.splits.is_empty() {
-                let style = Vec.filled<f64>(8, 0.0)
+                let style: [f64; 8] = [0.0; 8]
                 Dom.read(root, mut style)
                 w.letters = render_letters(u, w.splits, style[6] != 0.0)
             }
@@ -402,7 +402,7 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
             for s in w.segments { if s.string == "\n" { lines += 1.0 } }
             if w.old_height > 0.0 { w.height = w.old_height }
             else {
-                let style = Vec.filled<f64>(8, 0.0)
+                let style: [f64; 8] = [0.0; 8]
                 Dom.read(root, mut style)
                 w.height = if style[3] > 0.0 { style[3] / lines } else { 20.0 }
             }

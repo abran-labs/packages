@@ -32,7 +32,7 @@ pub fn action_play(node: u32, play: Play, carry_pose: bool, delta: Point, easing
         .Forwards => 2.0,
         .Both => 3.0,
     }
-    let timing: Vec<f64> = [play.duration, play.delay, fill, if play.add { 1.0 } else { 0.0 }]
+    let timing: [f64; 4] = [play.duration, play.delay, fill, if play.add { 1.0 } else { 0.0 }]
     if play.carry && carry_pose {
         Dom.animate_from(node, raw, args, play.easing, timing, delta.x, delta.y)
     } else {
