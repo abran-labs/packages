@@ -26,6 +26,10 @@ priv fn footer_content() -> abran.ui.Footer {
 
 priv fn links(root: str) -> Vec<abran.ui.Link> { [abran.ui.Link.new(page.title, "$root${page.path}") for page in pages()] }
 
+priv fn brand(root: str) -> Option<abran.ui.Brand> {
+    .Some(abran.ui.Brand { name: "AbranLabs UI", logo: abran.ui.outline(["M4 4h16v16h-16z", "M4 9h16"]), href: "$root/" })
+}
+
 priv fn member() -> abran.ui.User { abran.ui.User { name: "Suna", username: "SunaRBX", avatar: "/avatar.svg" } }
 
 /// `logout` is the same page as a guest.
@@ -52,9 +56,9 @@ priv fn account_rows(logout: str) -> Vec<abran.ui.MenuRow> {
 
 priv fn header_content(root: str, path: str, wasm: str) -> abran.ui.Header {
     if root.is_empty() {
-        return abran.ui.Header { links: links(root), path: path.clone(), login: abran.ui.Link.new("Log in", "/user$path"), wasm: wasm.clone() }
+        return abran.ui.Header { links: links(root), brand: brand(root), path: path.clone(), login: abran.ui.Link.new("Log in", "/user$path"), wasm: wasm.clone() }
     }
-    abran.ui.Header { links: links(root), path: "$root$path", user: .Some(member()), rows: account_rows(path), wasm: wasm.clone() }
+    abran.ui.Header { links: links(root), brand: brand(root), path: "$root$path", user: .Some(member()), rows: account_rows(path), wasm: wasm.clone() }
 }
 
 priv fn page_body(page: u64, address: str, wasm: str, mut v: web.View<()>) {

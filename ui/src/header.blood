@@ -11,8 +11,19 @@ pub struct User {
     pub avatar: str = ""
 }
 
+/// The site's logo and name, side by side.
+pub struct Brand {
+    pub name: str
+    /// An SVG that draws in `currentColor`.
+    pub logo: web.Html
+    /// The site's own home page.
+    pub href: str = "/"
+}
+
 pub struct Header {
     pub links: Vec<Link>
+    /// In the left corner, in line with the bar.
+    pub brand: Option<Brand> = .None
     /// The page's own address, to mark its link.
     pub path: str
     /// A guest when `None`.
@@ -31,6 +42,12 @@ pub fn header<M: std.Storable>(mut v: web.View<M>, h: Header) {
     v.header(class: "ui-header") { v =>
         v.attr("data-account", "fixed")
         v.div(class: "ui-header__row") { v =>
+            if h.brand is .Some(brand) {
+                v.link(brand.href, class: "ui-header__brand") { v =>
+                    v.html(brand.logo)
+                    v.span { v => v.text(brand.name) }
+                }
+            }
             nav(mut v, Nav { links: h.links.clone(), path: h.path.clone() }, h.wasm)
         }
         v.div(class: "ui-header__account") { v =>
