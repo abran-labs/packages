@@ -1,0 +1,359 @@
+namespace abran.ui.morph
+
+priv fn second_ref_motion(name: str, args: [str], side: str, c: Ctx, abort: u64 = 0) -> str {
+    let .Some(p) = second_plugin(name, args) else { return "missing plugin" }
+    let hooks = match name {
+        "roll" | "rows" => p.kinds[0].1,
+        "trend" => p.decorate[0].1,
+        _ => p.animate[0].1,
+    }
+    let selected = match side {
+        "enter" => hooks.enter,
+        "persist" => hooks.persist,
+        _ => hooks.exit,
+    }
+    let .Some(hook) = selected else { return "missing hook" }
+    let hook_dice = Dice { seed: 42 }
+    let m = hook(p, c, mut hook_dice)
+    let dice = hook_dice
+    let out = if m.wait == .Own { "own" } else { "acts" }
+    for effect in m.acts {
+        match effect {
+            .Play(play) => second_trace_play(mut out, second_trace_target(play.target), play, []),
+            .Ghost(styles, play) => second_trace_play(mut out, "ghost", play, styles),
+            .Scramble { target, text, glyphs, rate, from, until, then } => {
+                // Same 1 ms frames as the reference recorder; DOM time and writes belong to the engine.
+                let last = -1.0e20
+                let letters = [std.text.from_scalar(g) for g in glyphs.chars()]
+                for ms in 1..=1500 {
+                    if ms == abort {
+                        out.push("\ndone|$ms")
+                        break
+                    }
+                    let now = ms.to_f64()
+                    if now >= until {
+                        if then is .Some(final_text) { out.push("\nwrite|${second_trace_target(target)}|$ms|$final_text") }
+                        out.push("\ndone|$ms")
+                        break
+                    }
+                    if now >= from && now - last >= rate {
+                        last = now
+                        let text_at = ""
+                        for ch in text.chars() {
+                            let scalar: u32 = ch
+                            if scalar == 0xfeff || (scalar != 0x85 && std.text.is_whitespace(ch)) {
+                                text_at.push(std.text.from_scalar(ch))
+                            } else {
+                                let i = (dice.roll() * letters.len().to_f64()).to_u64()
+                                if i < letters.len() { text_at.push(letters[i]) } else { text_at.push("undefined") }
+                            }
+                        }
+                        out.push("\nwrite|${second_trace_target(target)}|$ms|$text_at")
+                    }
+                }
+            }
+            _ => out.push("\nunexpected act"),
+        }
+    }
+    out
+}
+
+priv fn second_trace_target(target: Target) -> str {
+    match target { .Box => "box", .Mover => "mover", .Root => "root" }
+}
+
+priv fn second_trace_number(mut out: str, n: f64) {
+    if n == 0.0 { out.push("0") } else { std.text.push_f64_shortest(mut out, n) }
+}
+
+priv fn second_trace_prop(mut out: str, name: str, css: Css) {
+    out.push("$name=")
+    let i: u64 = 0
+    for ch in css.text.chars() {
+        let n: u32 = ch
+        if n == 64 && i < css.args.len() {
+            second_trace_number(mut out, css.args[i])
+            i += 1
+        } else { out.push(std.text.from_scalar(ch)) }
+    }
+    if i != css.args.len() { out.push(" unused args") }
+}
+
+priv fn second_trace_play(mut out: str, target: str, play: Play, styles: [(str, Css)]) {
+    let carry = if play.carry { "1" } else { "0" }
+    let add = if play.add { "1" } else { "0" }
+    let fill = match play.fill { .None => "none", .Backwards => "backwards", .Forwards => "forwards", .Both => "both" }
+    out.push("\n$target|$carry$add|$fill|")
+    second_trace_number(mut out, play.duration)
+    out.push("|")
+    second_trace_number(mut out, play.delay)
+    out.push("|${play.easing}")
+    if play.removes { out.push("|removes") }
+    if !styles.is_empty() {
+        out.push(";styles=")
+        for i in 0..styles.len() {
+            if i > 0 { out.push("|") }
+            second_trace_prop(mut out, styles[i].0, styles[i].1)
+        }
+    }
+    for frame in play.frames {
+        let row = ""
+        for key in ["boxShadow", "clipPath", "color", "easing", "filter", "offset", "opacity", "transform", "transformOrigin"] {
+            if key == "easing" && !frame.easing.is_empty() {
+                if !row.is_empty() { row.push("|") }
+                row.push("easing=${frame.easing}")
+            }
+            if key == "offset" && frame.offset is .Some(x) {
+                if !row.is_empty() { row.push("|") }
+                row.push("offset=")
+                second_trace_number(mut row, x)
+            }
+            for (name, css) in frame.props {
+                if name == key {
+                    if !row.is_empty() { row.push("|") }
+                    second_trace_prop(mut row, name, css)
+                }
+            }
+        }
+        out.push(";$row")
+    }
+}
+
+/// End of a number in a trace, including CSS decimal and exponent notation.
+priv fn second_trace_end(s: str, at: u64) -> u64 {
+    let i = at
+    if s.byte(i) == '-' || s.byte(i) == '+' { i += 1 }
+    let start = i
+    while i < s.len() && tokens_digit(s.byte(i)) { i += 1 }
+    let before = i
+    if i < s.len() && s.byte(i) == '.' {
+        i += 1
+        while i < s.len() && tokens_digit(s.byte(i)) { i += 1 }
+        if i == before + 1 && before == start { return at }
+    } else if i == start { return at }
+    if i < s.len() && (s.byte(i) == 'e' || s.byte(i) == 'E') {
+        let j = i + 1
+        if j < s.len() && (s.byte(j) == '+' || s.byte(j) == '-') { j += 1 }
+        let begin = j
+        while j < s.len() && tokens_digit(s.byte(j)) { j += 1 }
+        if j > begin { i = j }
+    }
+    i
+}
+
+priv fn second_trace_near(got: str, want: str) -> bool {
+    let a: u64 = 0
+    let b: u64 = 0
+    while a < got.len() && b < want.len() {
+        if got.starts_with("write|") || want.starts_with("write|") { return got == want }
+        let x = second_trace_end(got, a)
+        let y = second_trace_end(want, b)
+        if x > a && y > b {
+            let u = std.num.parse_f64(got[a..x]) ?? std.f64.NAN
+            let v = std.num.parse_f64(want[b..y]) ?? std.f64.NAN
+            if !(std.f64.abs(u - v) <= 1.0e-9) { return false }
+            a = x
+            b = y
+        } else {
+            if x > a || y > b || got.byte(a) != want.byte(b) { return false }
+            a += 1
+            b += 1
+        }
+    }
+    a == got.len() && b == want.len()
+}
+
+priv fn second_ref_expect(label: str, got: str, want: str) needs { std.test.Asserts } {
+    let seen = got.split("\n")
+    let expected = want.split("\n")
+    std.test.assert_eq(label, seen.len(), expected.len())
+    for i in 0..std.num.min(seen.len(), expected.len()) {
+        if !second_trace_near(seen[i], expected[i]) {
+            std.test.assert_eq_str(label, seen[i], expected[i])
+        }
+    }
+}
+
+priv fn second_ref_context() -> Ctx {
+    Ctx {
+        text: "Az é", old_value: "a💡-12", new_value: "a💡-14", place: 2,
+        delta: Point { x: -9.25, y: 12.5 }, duration: 120.0, ease: "ease-in-out",
+        was: .Some("old"), first: true, index: 2, arriving: 5, leaving: 6,
+    }
+}
+
+priv fn second_ref_case(name: str, args: [str], side: str, frames: [str]) needs { std.test.Asserts } {
+    let expected = "acts\n"
+    for i in 0..frames.len() {
+        if i > 0 { expected.push("\n") }
+        expected.push(frames[i])
+    }
+    second_ref_expect("$name $side", second_ref_motion(name, args, side, second_ref_context()), expected)
+}
+
+// Traces captured from Torph 0.2.0. Frame fields are sorted; effect order is retained.
+test "plugins second: ripple, roll and rows" {
+    second_ref_case("ripple", ["0.4"], "enter", [
+        "box|10|backwards|120|36|ease-in-out;opacity=0|transform=translate(-9.25px, 12.5px) scale(0.4);opacity=1|transform=none",
+    ])
+    second_ref_case("ripple", ["0.4"], "exit", [
+        "box|10|both|42|0|ease-in;offset=1|opacity=0|transform=translate(-9.25px, 12.5px) scale(0.6)",
+    ])
+    second_ref_case("roll", ["down"], "enter", [
+        "box|10|backwards|120|0|ease-in-out;opacity=0|transform=perspective(12em) rotateX(90deg)|transformOrigin=50% 50% -0.6em;offset=0.4|opacity=1;transform=perspective(12em) rotateX(0deg)|transformOrigin=50% 50% -0.6em",
+    ])
+    second_ref_case("roll", ["down"], "exit", [
+        "box|10|both|120|0|ease-in-out;transform=perspective(12em) rotateX(0deg)|transformOrigin=50% 50% -0.6em;offset=0.6|opacity=1;opacity=0|transform=perspective(12em) rotateX(-90deg)|transformOrigin=50% 50% -0.6em",
+    ])
+    second_ref_case("rows", [":"], "persist", [
+        "box|10|backwards|120|0|ease-in-out;transform=translate(-9.25px, 12.5px);transform=none",
+        "mover|10|backwards|60|60|linear;opacity=0.35;opacity=1",
+    ])
+}
+
+test "plugins second: scramble's hold, frame writes, final text and abort" {
+    let args = ["Q#z9", "19.5", "0.2"]
+    second_ref_case("scramble", args, "enter", [
+        "box|10|none|30|0|linear;opacity=0;opacity=0",
+        "write|mover|30|z# 9", "write|mover|50|zQ z", "write|mover|70|#z 9", "write|mover|90|Az é", "done|90",
+    ])
+    second_ref_case("scramble", args, "exit", [
+        "write|box|1|z# 9", "write|box|21|zQ z", "write|box|41|#z 9", "done|54",
+    ])
+    second_ref_expect("abort before final text", second_ref_motion("scramble", args, "enter", second_ref_context(), 64),
+        "acts\nbox|10|none|30|0|linear;opacity=0;opacity=0\nwrite|mover|30|z# 9\nwrite|mover|50|zQ z\ndone|64")
+}
+
+test "plugins second: shatter's four copies and opacity hold" {
+    second_ref_case("shatter", ["0.83"], "enter", [
+        "box|10|none|120|0|linear;opacity=0;offset=0.98|opacity=0;opacity=1",
+        "ghost|00|none|120|0|cubic-bezier(0.2, 0.8, 0.3, 1);styles=position=absolute|pointerEvents=none|clipPath=polygon(0 0, 60% 0, 35% 55%, 0 70%);opacity=0|transform=translate(-9.25px, 12.5px) translate(-0.83em, -0.498em) rotate(-40deg);opacity=1|transform=none",
+        "ghost|00|none|120|0|cubic-bezier(0.2, 0.8, 0.3, 1);styles=position=absolute|pointerEvents=none|clipPath=polygon(60% 0, 100% 0, 100% 45%, 35% 55%);opacity=0|transform=translate(-9.25px, 12.5px) translate(0.83em, -0.664em) rotate(35deg);opacity=1|transform=none",
+        "ghost|00|none|120|0|cubic-bezier(0.2, 0.8, 0.3, 1);styles=position=absolute|pointerEvents=none|clipPath=polygon(0 70%, 35% 55%, 55% 100%, 0 100%);opacity=0|transform=translate(-9.25px, 12.5px) translate(-0.581em, 0.332em) rotate(25deg);opacity=1|transform=none",
+        "ghost|00|none|120|0|cubic-bezier(0.2, 0.8, 0.3, 1);styles=position=absolute|pointerEvents=none|clipPath=polygon(35% 55%, 100% 45%, 100% 100%, 55% 100%);opacity=0|transform=translate(-9.25px, 12.5px) translate(0.664em, 0.415em) rotate(-30deg);opacity=1|transform=none",
+    ])
+    second_ref_case("shatter", ["0.83"], "exit", [
+        "box|10|both|120|0|linear;opacity=0;opacity=0",
+        "ghost|00|none|120|0|cubic-bezier(0.4, 0, 0.9, 0.6);styles=position=absolute|pointerEvents=none|clipPath=polygon(0 0, 60% 0, 35% 55%, 0 70%)|opacity=;opacity=1|transform=none;opacity=0|transform=translate(-9.25px, 12.5px) translate(-0.83em, 0.302em) rotate(-40deg)",
+        "ghost|00|none|120|0|cubic-bezier(0.4, 0, 0.9, 0.6);styles=position=absolute|pointerEvents=none|clipPath=polygon(60% 0, 100% 0, 100% 45%, 35% 55%)|opacity=;opacity=1|transform=none;opacity=0|transform=translate(-9.25px, 12.5px) translate(0.83em, 0.136em) rotate(35deg)",
+        "ghost|00|none|120|0|cubic-bezier(0.4, 0, 0.9, 0.6);styles=position=absolute|pointerEvents=none|clipPath=polygon(0 70%, 35% 55%, 55% 100%, 0 100%)|opacity=;opacity=1|transform=none;opacity=0|transform=translate(-9.25px, 12.5px) translate(-0.581em, 1.132em) rotate(25deg)",
+        "ghost|00|none|120|0|cubic-bezier(0.4, 0, 0.9, 0.6);styles=position=absolute|pointerEvents=none|clipPath=polygon(35% 55%, 100% 45%, 100% 100%, 55% 100%)|opacity=;opacity=1|transform=none;opacity=0|transform=translate(-9.25px, 12.5px) translate(0.664em, 1.215em) rotate(-30deg)",
+    ])
+}
+
+test "plugins second: slot and smoke" {
+    second_ref_case("slot", ["down"], "enter", [
+        "box|10|backwards|120|0|ease-in-out;clipPath=inset(100% 0 0 0)|transform=translate(-9.25px, calc(12.5px + -100%));clipPath=inset(0 0 0 0)|transform=none",
+    ])
+    second_ref_case("slot", ["down"], "exit", [
+        "box|10|both|120|0|ease-in-out;clipPath=inset(0 0 0 0);clipPath=inset(0 0 100% 0)|transform=translate(-9.25px, calc(12.5px - -100%))",
+    ])
+    second_ref_case("smoke", ["2.2"], "enter", [
+        "box|10|backwards|144|30|ease-out;filter=blur(0.25em)|opacity=0|transform=translate(-9.25px, calc(12.5px + 0.15em)) scale(1.15);filter=blur(0.08em)|offset=0.5|opacity=0.6;filter=blur(0em)|opacity=1|transform=none",
+    ])
+    second_ref_case("smoke", ["2.2"], "exit", [
+        "box|10|both|156|10|cubic-bezier(0.3, 0.2, 0.4, 1);filter=blur(0em)|opacity=1;filter=blur(0.06em)|offset=0.3|opacity=0.8|transform=translate(calc(-9.25px + -0.06em), calc(12.5px - 0.77em)) rotate(-3deg) scale(1.1);filter=blur(0.3em)|opacity=0|transform=translate(calc(-9.25px + -0.2em), calc(12.5px - 2.2em)) rotate(-10deg) skewX(5deg) scale(1.7)",
+    ])
+}
+
+test "plugins second: squash's three sides and stationary return" {
+    let args = ["0.35", "8px"]
+    second_ref_case("squash", args, "enter", [
+        "box|10|backwards|180|12|ease-out;opacity=0|transform=translate(-9.25px, calc(12.5px - 1.2em)) scale(0.825, 1.35) rotate(-4deg)|transformOrigin=50% 100%;offset=0.15|opacity=1|transformOrigin=50% 100%;offset=0.4|transform=scale(1.35, 0.825)|transformOrigin=50% 100%;offset=0.58|transform=translateY(calc(8px * -0.4)) scale(0.92, 1.12) rotate(2deg)|transformOrigin=50% 100%;offset=0.74|transform=scale(1.12, 0.9)|transformOrigin=50% 100%;offset=0.86|transform=translateY(calc(8px * -0.1))|transformOrigin=50% 100%;transform=none|transformOrigin=50% 100%",
+    ])
+    second_ref_case("squash", args, "persist", [
+        "box|10|backwards|168|7.2|ease-in-out;transform=translate(-9.25px, calc(12.5px - 8px * 0)) scale(1)|transformOrigin=50% 100%;offset=0.12|transform=translate(-9.25px, calc(12.5px - 8px * 0)) scale(1.35, 0.825)|transformOrigin=50% 100%;offset=0.3|transform=translate(-6.9375px, calc(9.375px - 8px * 0.7)) scale(0.825, 1.35) rotate(-4deg)|transformOrigin=50% 100%;offset=0.48|transform=translate(-4.625px, calc(6.25px - 8px * 1)) rotate(4deg)|transformOrigin=50% 100%;offset=0.64|transform=translate(-1.3875px, calc(1.875px - 8px * 0.5)) scale(0.825, 1.35)|transformOrigin=50% 100%;offset=0.76|transform=translate(0px, calc(0px - 8px * 0)) scale(1.35, 0.825)|transformOrigin=50% 100%;offset=0.87|transform=scale(0.93, 1.0875)|transformOrigin=50% 100%;transform=none|transformOrigin=50% 100%",
+    ])
+    second_ref_case("squash", args, "exit", [
+        "box|10|both|96|0|ease-in;opacity=1|transform=none|transformOrigin=50% 100%;offset=0.3|transform=translate(-1.85px, 2.5px) scale(1.35, 0.825)|transformOrigin=50% 100%;opacity=0|transform=translate(-9.25px, calc(12.5px - 1.4em)) scale(0.825, 1.35) rotate(-12deg)|transformOrigin=50% 100%",
+    ])
+    assert second_ref_motion("squash", args, "persist", Ctx {}) == "own"
+}
+
+test "plugins second: stamp and trend" {
+    second_ref_case("stamp", ["2.25"], "enter", [
+        "box|10|backwards|120|0|linear;easing=cubic-bezier(0.6, 0, 0.9, 0.5)|opacity=0|transform=translate(-9.25px, 12.5px) scale(2.25);offset=0.45|opacity=1|transform=scale(0.92);transform=none",
+        "root|01|none|48|54|linear;transform=none;transform=translate(0, 0.05em);transform=translate(-0.02em, -0.02em);transform=translate(0.01em, 0.01em);transform=none",
+    ])
+    second_ref_case("stamp", ["2.25"], "exit", [
+        "box|10|both|42|0|ease-out;offset=1|opacity=0|transform=translate(-9.25px, 12.5px) scale(1.15)",
+    ])
+    second_ref_case("trend", ["orange", "rebeccapurple"], "enter", [
+        "box|00|none|300|0|ease-in;color=rebeccapurple|offset=0",
+    ])
+}
+
+test "plugins second: typewriter and wave" {
+    second_ref_case("typewriter", ["31.25"], "enter", [
+        "box|10|backwards|31.25|250|linear;opacity=0;boxShadow=0.06em 0 0 0 currentColor|offset=0.001|opacity=1;boxShadow=0.06em 0 0 0 currentColor|offset=0.999|opacity=1;boxShadow=none|opacity=1",
+    ])
+    second_ref_case("typewriter", ["31.25"], "exit", [
+        "box|10|forwards|31.25|93.75|linear;boxShadow=0.06em 0 0 0 currentColor|opacity=1;boxShadow=0.06em 0 0 0 currentColor|offset=0.999|opacity=1;boxShadow=none|opacity=0",
+    ])
+    second_ref_case("wave", ["12px", "0.04"], "enter", [
+        "box|10|backwards|120|9.6|ease-in-out;opacity=0|transform=translate(-9.25px, calc(12.5px - 12px)) rotate(-6deg);opacity=1|transform=none",
+    ])
+    second_ref_case("wave", ["12px", "0.04"], "exit", [
+        "box|10|both|48|0|cubic-bezier(0.4, 0, 1, 1);offset=1|transform=translate(-9.25px, calc(12.5px + 12px)) rotate(10deg)",
+        "box|10|both|30|0|ease-out;offset=1|opacity=0",
+    ])
+}
+
+test "plugins second: roll cuts one face, rows reuse the last key and each break once" {
+    let ids = Ids.new()
+    ids.plugin = "roll"
+    let roll = roll()
+    let .Some(cut_roll) = roll.whole else { assert false; return }
+    let faces = cut_roll(roll, "one\ntwo", [], mut ids) ?? []
+    assert faces.len() == 1
+    assert faces[0].kind == "face"
+    assert faces[0].string == "one\ntwo"
+    let empty = cut_roll(roll, "", [], mut ids) ?? []
+    assert empty.is_empty()
+    let rows = rows(":")
+    let .Some(cut_rows) = rows.whole else { assert false; return }
+    let previous = [
+        Segment { id: "one", kind: "row", string: "user:1" },
+        Segment { id: "br", string: "\n" },
+        Segment { id: "two", kind: "row", string: "user:2" },
+        Segment { id: "three", kind: "row", string: "admin:99" },
+    ]
+    ids.plugin = "rows"
+    for seg in previous { ids.reserve(seg.id) }
+    let got = cut_rows(rows, "user:5\nadmin:80\nuser:6", previous, mut ids) ?? []
+    assert [seg.string.clone() for seg in got] == ["user:5", "\n", "admin:80", "\n", "user:6"]
+    assert [seg.kind.clone() for seg in got] == ["row", "", "row", "", "row"]
+    assert got[0].id == "two"
+    assert got[1].id == "br"
+    assert got[2].id == "three"
+    assert got[4].id != "two"
+}
+
+test "plugins second: identifiers keep tokens in order, words stay whole" {
+    let tokens = tokens()
+    let .Some(claim) = tokens.claim else { assert false; return }
+    let .Some(split) = tokens.segment else { assert false; return }
+    let .Some(affinity) = tokens.affinity else { assert false; return }
+    assert claim("getUser") && claim("a-1") && claim("/")
+    assert !claim("Ab") && !claim("é:e") && !claim("abc,")
+    assert affinity("getUserName", "getUserEmail") == .Some(2.0 / 3.0)
+    assert affinity("getUser", "hello") == .None
+    assert tokens.token.is_none()
+    let ids = Ids.new()
+    ids.plugin = "tokens"
+    let previous: Vec<Segment> = [
+        Segment { id: "get", string: "get" }, Segment { id: "HTTP", string: "HTTP" }, Segment { id: "file", string: "File" },
+    ]
+    for s in previous { ids.reserve(s.id) }
+    let out = split(tokens, SegmentCtx { word: "getHTTPs.HTTPFile123/à_a", previous: .Some(previous) }, mut ids)
+    assert [s.string.clone() for s in out] == ["get", "HTT", "Ps", ".", "HTTP", "File", "123", "/", "à", "_", "a"]
+    assert out[0].id == "get" && out[4].id == "HTTP" && out[5].id == "file"
+    let words = words()
+    let .Some(all) = words.claim else { assert false; return }
+    let .Some(whole_word) = words.segment else { assert false; return }
+    assert all("") && all("plain")
+    assert words.token.is_none() && words.affinity.is_none()
+    ids.plugin = "words"
+    let word = whole_word(words, SegmentCtx { word: "Useré-Name" }, mut ids)
+    assert word.len() == 1 && word[0].string == "Useré-Name" && word[0].kind.is_empty()
+}
