@@ -52,6 +52,17 @@ Give every page the same header, stylesheets and scripts, so links switch pages 
 
 [`gallery`](gallery) is a full site with every part in use.
 
+## Text that morphs
+
+Letters that stay slide to their new place, the others fade, and the digits of a number roll. Keep an `abran.ui.Morph` in the state of your island:
+
+```blood
+s.label.set("Saved")                          // when it changes
+abran.ui.text_morph(mut v, "label", s.label)  // where it is drawn, with a name of its own
+```
+
+It needs `true` as the last argument of `web.host.dispatch_all_prod` in `bw_call`, or nothing moves.
+
 ## Themes
 
 `nova`, `apex`, `void`, `nebula`, `solstice`, `aurora`, `lunar` and `blood`. Give one to `page` and `stars`, or set `data-ui-theme` on any element for just that part of the page. Use the `--ui-*` colours in your own CSS, and it follows the theme.

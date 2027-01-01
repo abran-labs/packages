@@ -147,3 +147,13 @@
   font-size: 14px;
   line-height: 1.6;
 }
+
+.g-main .g-morph__big {
+  margin-top: 16px;
+  color: var(--ui-foreground);
+  font-size: clamp(24px, 6vw, 40px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.g-main .g-morph__number { font-family: var(--ui-font-mono); font-weight: 500; }

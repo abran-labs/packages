@@ -1,0 +1,36 @@
+/// The text morph on the Controls page.
+namespace abran.ui.gallery
+
+priv const SAVES: [str; 3] = ["Save", "Saving", "Saved"]
+priv const WORDS: [str; 4] = ["Build the Pyramid", "Clean the Manga Shop", "Don't Ring the Bell", "Arisuna"]
+priv const COUNTS: [str; 5] = ["1,204", "1,318", "1,319", "998", "55,627"]
+
+@derive(Eq, Show)
+priv struct MorphState { save: abran.ui.Morph, word: abran.ui.Morph, count: abran.ui.Morph, step: (u64, u64, u64) }
+
+impl Default for MorphState {
+    fn default() -> Self { MorphState { save: abran.ui.Morph.new(SAVES[0]), word: abran.ui.Morph.new(WORDS[0]), count: abran.ui.Morph.new(COUNTS[0]), step: (0, 0, 0) } }
+}
+
+@derive(Copy, Eq, Show)
+priv enum MorphMsg { Save, Word, Count }
+
+priv fn morph_on(mut s: MorphState, move msg: MorphMsg, mut _c: web.Cmds<MorphMsg>) {
+    match msg {
+        .Save => { s.step.0 = (s.step.0 + 1) % SAVES.len(); s.save.set(SAVES[s.step.0]) },
+        .Word => { s.step.1 = (s.step.1 + 1) % WORDS.len(); s.word.set(WORDS[s.step.1]) },
+        .Count => { s.step.2 = (s.step.2 + 1) % COUNTS.len(); s.count.set(COUNTS[s.step.2]) },
+    }
+}
+
+priv fn morph_draw(s: MorphState, mut v: web.View<MorphMsg>) {
+    v.div(class: "g-row") { v =>
+        abran.ui.button(mut v, variant: .Accent, size: .Large) { v => v.attr("id", "morph-save"); v.on_click(.Save); abran.ui.text_morph(mut v, "save", s.save) }
+        abran.ui.button(mut v, size: .Large) { v => v.attr("id", "morph-word"); v.on_click(.Word); v.text("Next name") }
+        abran.ui.button(mut v, size: .Large) { v => v.attr("id", "morph-count"); v.on_click(.Count); v.text("Next number") }
+    }
+    v.p(class: "g-morph__big") { v => abran.ui.text_morph(mut v, "word", s.word) }
+    v.p(class: "g-morph__big g-morph__number") { v => abran.ui.text_morph(mut v, "count", s.count) }
+}
+
+priv fn morph_app() -> web.App<MorphState, MorphMsg, ()> { web.App.new("gallery-morph", morph_draw, morph_on) }

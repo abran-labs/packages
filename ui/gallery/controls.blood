@@ -18,6 +18,7 @@ priv fn variants() -> Vec<(abran.ui.Variant, str)> {
 
 priv fn controls(wasm: str, mut v: web.View<()>) {
     buttons(wasm, mut v)
+    group(mut v, "Text morph") { v => v.mount(morph_app(), class: "g-morph", src: wasm) }
     tooltips(mut v)
     menus(wasm, mut v)
     fields(mut v)
