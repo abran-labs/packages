@@ -1031,6 +1031,36 @@ dialog.ui-sheet:not([open])::backdrop {
   margin-inline: auto;
 }
 
+/* The bar stays in the middle, and a long one never runs into the name. */
+.ui-header__row:has(> .ui-header__brand) {
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+}
+
+.ui-header__brand {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 10px;
+  height: 40px;
+  color: var(--ui-foreground);
+  font: 600 18px/24px var(--ui-font-sans);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.ui-header__brand svg {
+  display: block;
+  width: auto;
+  height: 22px;
+}
+
+.ui-header__brand:focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 4px;
+}
+
 .ui-header__account {
   position: fixed;
   z-index: 30;
@@ -1261,9 +1291,10 @@ dialog.ui-sheet:not([open])::backdrop {
   justify-content: space-between;
 }
 
+/* Its rows are as high and as far apart as the lines of text on the left. */
 .ui-footer__side {
   display: grid;
-  gap: 12px;
+  gap: 6px;
   justify-items: end;
 }
 
@@ -1279,7 +1310,7 @@ dialog.ui-sheet:not([open])::backdrop {
   color: inherit;
   font-size: 12px;
   font-weight: 500;
-  line-height: 16px;
+  line-height: 20px;
   letter-spacing: 0.16em;
   text-decoration: none;
   text-transform: uppercase;
@@ -1288,6 +1319,7 @@ dialog.ui-sheet:not([open])::backdrop {
 .ui-footer__socials {
   display: flex;
   gap: 4px;
+  height: 20px;
   align-items: center;
   justify-content: flex-end;
 }
@@ -1328,9 +1360,8 @@ dialog.ui-sheet:not([open])::backdrop {
     column-gap: 24px;
   }
 
-  .ui-footer__side,
   .ui-footer__links {
-    gap: 16px;
+    column-gap: 16px;
   }
 
   .ui-footer__socials {

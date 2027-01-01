@@ -55,9 +55,10 @@
   justify-content: space-between;
 }
 
+/* Its rows are as high and as far apart as the lines of text on the left. */
 .ui-footer__side {
   display: grid;
-  gap: 12px;
+  gap: 6px;
   justify-items: end;
 }
 
@@ -73,7 +74,7 @@
   color: inherit;
   font-size: 12px;
   font-weight: 500;
-  line-height: 16px;
+  line-height: 20px;
   letter-spacing: 0.16em;
   text-decoration: none;
   text-transform: uppercase;
@@ -82,6 +83,7 @@
 .ui-footer__socials {
   display: flex;
   gap: 4px;
+  height: 20px;
   align-items: center;
   justify-content: flex-end;
 }
@@ -122,9 +124,8 @@
     column-gap: 24px;
   }
 
-  .ui-footer__side,
   .ui-footer__links {
-    gap: 16px;
+    column-gap: 16px;
   }
 
   .ui-footer__socials {
