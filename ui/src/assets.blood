@@ -23,11 +23,13 @@ pub fn publish(put: (str, move Vec<u8>) -> str) -> Assets {
     }
     css.push("\n\n")
     css.push(STYLES)
+    let morph_wasm = put("morph.wasm", std.enc.base64_decode_vec(std.bytes.of_str(MORPH_WASM), .Standard) ?? [])
+    let morph = put("morph.js", std.bytes.of_str("${MORPH_JS}\nexport const morph = installMorph(${std.json.encode(morph_wasm)}, ${std.json.encode(MORPH_CSS)});\n"))
     Assets {
         styles: put("ui.css", std.bytes.of_str(css)),
         font,
         canvas: put("blood-canvas2d.js", std.bytes.of_str(CANVAS2D_JS)),
-        navigate: put("navigate.js", std.bytes.of_str(NAVIGATE_JS)),
+        navigate: put("navigate.js", std.bytes.of_str("${NAVIGATE_JS}\nloadMorph(${std.json.encode(morph)});\n")),
     }
 }
 

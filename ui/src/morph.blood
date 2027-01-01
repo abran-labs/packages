@@ -1,114 +1,186 @@
 namespace abran.ui
 
-/// One letter on its way in, in place or on its way out.
-@derive(Eq, Show, web.Wire)
-pub struct Letter { pub id: u64, pub text: str }
-
-/// A text that morphs when it changes. Keep it in an island's state, change it with `set` and draw it with `text_morph`.
-@derive(Eq, Show, web.Wire)
-pub struct Morph {
-    pub letters: Vec<Letter>
-    /// The `id` of the next new letter.
-    pub next: u64
+@derive(Copy)
+pub struct MorphSpring {
+    pub stiffness: f64 = 100.0
+    pub damping: f64 = 10.0
+    pub mass: f64 = 1.0
+    pub precision: f64 = 0.001
 }
 
-pub fn Morph.new(text: str) -> Morph {
-    let m = Morph { letters: [], next: 0 }
-    m.set(text)
-    m
+pub enum MorphEase { Default, Css(str), Spring(MorphSpring) }
+
+pub struct MorphOptions {
+    pub duration: f64 = 400.0
+    pub ease: MorphEase = .Default
+    /// Locale for word and grapheme boundaries. Pass already formatted text for numbers.
+    pub locale: str = "en"
+    pub decimal: str = "."
+    pub disabled: bool = false
+    pub respect_reduced_motion: bool = true
+    pub will_change: bool = false
+    pub debug: bool = false
+    /// `.None` uses `classic`; `.Some([])` turns off every plugin.
+    pub plugins: Option<Vec<MorphPlugin>> = .None
 }
 
-/// The whole text.
-pub fn Morph.text(m: Morph) -> str {
+pub struct MorphPlugin { priv line: str }
+
+@derive(Copy)
+pub enum MorphDirection { Up, Down }
+@derive(Copy)
+pub enum MorphTrend { Auto, Up, Down }
+@derive(Copy)
+pub enum MorphCascade { Word, Line }
+@derive(Copy)
+pub enum MorphSide { Below, Above, Left, Right, Auto }
+
+@derive(Copy)
+pub struct MorphMask {
+    pub tilt: f64 = 0.0
+    pub stagger: f64 = 0.04
+    pub cascade: MorphCascade = .Word
+    pub letters: bool = false
+    pub from: MorphSide = .Below
+    pub bounce: bool = false
+    pub clear: f64 = 0.25
+}
+
+priv fn morph_direction(direction: MorphDirection) -> str {
+    match direction { .Up => "up", .Down => "down" }
+}
+
+priv fn morph_flag(on: bool) -> str { if on { "1" } else { "0" } }
+
+priv fn morph_plugin(name: str, args: [str] = []) -> MorphPlugin {
+    let line = "plugin=$name\n"
+    if !args.is_empty() {
+        line = "plugin=$name"
+        for arg in args {
+            line.push("|")
+            line.push(arg.replace("\\", "\\\\").replace("|", "\\|").replace("\n", "\\n"))
+        }
+        line.push("\n")
+    }
+    MorphPlugin { line }
+}
+
+pub fn MorphPlugin.classic() -> MorphPlugin { morph_plugin("classic") }
+pub fn MorphPlugin.fade() -> MorphPlugin { morph_plugin("fade") }
+pub fn MorphPlugin.groups() -> MorphPlugin { morph_plugin("groups") }
+pub fn MorphPlugin.numbers() -> MorphPlugin { morph_plugin("numbers") }
+pub fn MorphPlugin.scale() -> MorphPlugin { morph_plugin("scale") }
+
+pub fn MorphPlugin.blur(amount: str = "0.1em", rise: str = "0.35em", stagger: f64 = 0.15) -> MorphPlugin {
+    morph_plugin("blur", [amount.clone(), rise.clone(), "$stagger"])
+}
+
+pub fn MorphPlugin.caseless() -> MorphPlugin { morph_plugin("caseless") }
+
+pub fn MorphPlugin.countup(time: f64 = 1000.0, steps: u64 = 24) -> MorphPlugin {
+    morph_plugin("countup", ["$time", "$steps"])
+}
+
+pub fn MorphPlugin.dissolve(grain: f64 = 0.3) -> MorphPlugin { morph_plugin("dissolve", ["$grain"]) }
+
+pub fn MorphPlugin.flap(glyphs: str = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:", flips: u64 = 6) -> MorphPlugin {
+    morph_plugin("flap", [glyphs.clone(), "$flips"])
+}
+
+pub fn MorphPlugin.glitch(colors: [str; 2] = ["#ff2a6d", "#05d9e8"], cuts: u64 = 7) -> MorphPlugin {
+    morph_plugin("glitch", [colors[0].clone(), colors[1].clone(), "$cuts"])
+}
+
+pub fn MorphPlugin.inflate(overshoot: f64 = 0.2, stagger: f64 = 0.1) -> MorphPlugin {
+    morph_plugin("inflate", ["$overshoot", "$stagger"])
+}
+
+pub fn MorphPlugin.lookalike(
+    families: [str] = ["OQØ0Dθo°", "Il1|!iíjJ", "S5$$sz2Z", "B83&Ee", "A4ΛVvuUnm", "G6bCc(", "T7Yy+t", "g9qpPR", "a@d", "hkKXx", "rfF", "wWM"],
+    rate: f64 = 45.0,
+) -> MorphPlugin {
+    morph_plugin("lookalike", [std.text.join(families.to_vec(), "\n"), "$rate"])
+}
+
+pub fn MorphPlugin.mask(o: MorphMask = MorphMask {}) -> MorphPlugin {
+    let by = match o.cascade { .Word => "word", .Line => "line" }
+    let side = match o.from { .Below => "below", .Above => "above", .Left => "left", .Right => "right", .Auto => "auto" }
+    morph_plugin("mask", ["${o.tilt}", "${o.stagger}", by, morph_flag(o.letters), side, morph_flag(o.bounce), "${o.clear}"])
+}
+
+pub fn MorphPlugin.neon(color: str = "currentColor") -> MorphPlugin { morph_plugin("neon", [color.clone()]) }
+
+pub fn MorphPlugin.odometer(trend: MorphTrend = .Auto) -> MorphPlugin {
+    let word = match trend { .Auto => "auto", .Up => "up", .Down => "down" }
+    morph_plugin("odometer", [word])
+}
+
+pub fn MorphPlugin.redline(linger: f64 = 1.5, removed: str = "#ff6b6b", added: str = "#6bdc8b") -> MorphPlugin {
+    morph_plugin("redline", ["$linger", removed.clone(), added.clone()])
+}
+
+pub fn MorphPlugin.reveal(stagger: f64 = 0.08) -> MorphPlugin { morph_plugin("reveal", ["$stagger"]) }
+pub fn MorphPlugin.ripple(spread: f64 = 0.06) -> MorphPlugin { morph_plugin("ripple", ["$spread"]) }
+pub fn MorphPlugin.roll(direction: MorphDirection = .Up) -> MorphPlugin { morph_plugin("roll", [morph_direction(direction)]) }
+/// Key a line by what precedes its first `separator`, or by the whole line if empty.
+pub fn MorphPlugin.rows(separator: str = "") -> MorphPlugin { morph_plugin("rows", [separator.clone()]) }
+
+pub fn MorphPlugin.scramble(glyphs: str = "abcdefghijklmnopqrstuvwxyz0123456789", rate: f64 = 40.0, stagger: f64 = 0.08) -> MorphPlugin {
+    morph_plugin("scramble", [glyphs.clone(), "$rate", "$stagger"])
+}
+
+pub fn MorphPlugin.shatter(spread: f64 = 0.5) -> MorphPlugin { morph_plugin("shatter", ["$spread"]) }
+pub fn MorphPlugin.slot(direction: MorphDirection = .Up) -> MorphPlugin { morph_plugin("slot", [morph_direction(direction)]) }
+pub fn MorphPlugin.smoke(rise: f64 = 1.4) -> MorphPlugin { morph_plugin("smoke", ["$rise"]) }
+
+pub fn MorphPlugin.squash(stretch: f64 = 0.5, hop: str = "0.6em") -> MorphPlugin {
+    morph_plugin("squash", ["$stretch", hop.clone()])
+}
+
+pub fn MorphPlugin.stamp(lift: f64 = 1.8) -> MorphPlugin { morph_plugin("stamp", ["$lift"]) }
+pub fn MorphPlugin.tokens() -> MorphPlugin { morph_plugin("tokens") }
+
+pub fn MorphPlugin.trend(up: str = "#4ade80", down: str = "#ff6b6b") -> MorphPlugin {
+    morph_plugin("trend", [up.clone(), down.clone()])
+}
+
+pub fn MorphPlugin.typewriter(keystroke: f64 = 45.0) -> MorphPlugin { morph_plugin("typewriter", ["$keystroke"]) }
+
+pub fn MorphPlugin.wave(height: str = "0.6em", stagger: f64 = 0.12) -> MorphPlugin {
+    morph_plugin("wave", [height.clone(), "$stagger"])
+}
+
+pub fn MorphPlugin.words() -> MorphPlugin { morph_plugin("words") }
+
+/// The value of `data-ui-morph-options`, for HTML not drawn with `text_morph`.
+pub fn MorphOptions.encode(o: MorphOptions) -> str {
     let out = ""
-    for letter in m.letters { out.push(letter.text) }
-    out
-}
-
-/// Letters that are in both texts keep their `id`, so they slide to their new place. In a number, a digit
-/// keeps the `id` of its place and rolls over to the new one.
-pub fn Morph.set(mut m: Morph, text: str) {
-    let old = [letter.text.clone() for letter in m.letters]
-    let new = [std.text.from_scalar(c) for c in text.chars()]
-    let from = if is_number(old) && is_number(new) { same_places(old, new) } else { same_letters(old, new) }
-    let letters: Vec<Letter> = []
-    for i in 0..new.len() {
-        let id = m.next
-        if from[i] is .Some(at) { id = m.letters[at].id } else { m.next += 1 }
-        letters.push(Letter { id, text: new[i].clone() })
+    if o.duration != 400.0 { out.push("duration=${o.duration}\n") }
+    match o.ease {
+        .Default => {},
+        .Css(ease) => { out.push("ease=${ease.replace("\n", " ")}\n") },
+        .Spring(s) => { out.push("spring=${s.stiffness} ${s.damping} ${s.mass} ${s.precision}\n") },
     }
-    m.letters = letters
-}
-
-/// Digits, and at most the signs and units around them: "$1,204.50", "55.6M", "12%".
-priv fn is_number(letters: [str]) -> bool {
-    let digits = false
-    for letter in letters {
-        if "0123456789".contains(letter) { digits = true } else if !"+-–.,:%$€£¥KMB ".contains(letter) { return false }
-    }
-    digits
-}
-
-priv fn is_digit(letter: str) -> bool { letter.len() == 1 && "0123456789".contains(letter) }
-
-/// Ones stay ones and tens stay tens: a number is compared from its end.
-priv fn same_places(old: [str], new: [str]) -> Vec<Option<u64>> {
-    let out = Vec.filled<Option<u64>>(new.len(), .None)
-    for back in 1..=std.num.min(old.len(), new.len()) {
-        let (a, b) = (old.len() - back, new.len() - back)
-        if old[a] == new[b] || (is_digit(old[a]) && is_digit(new[b])) { out[b] = .Some(a) }
+    if o.decimal != "." { out.push("decimal=${o.decimal.replace("\n", "")}\n") }
+    if o.disabled { out.push("disabled=1\n") }
+    if !o.respect_reduced_motion { out.push("reduced=0\n") }
+    if o.will_change { out.push("will-change=1\n") }
+    if o.debug { out.push("debug=1\n") }
+    if o.plugins is .Some(plugins) {
+        if plugins.is_empty() { out.push("plugin=\n") }
+        for plugin in plugins { out.push(plugin.line) }
     }
     out
 }
 
-/// The longest row of letters that both have in the same order.
-priv fn same_letters(old: [str], new: [str]) -> Vec<Option<u64>> {
-    let wide = new.len() + 1
-    // How many letters the rests from `a` and `b` on share.
-    let shared = Vec.filled<u64>((old.len() + 1) * wide, 0)
-    for i in 0..old.len() {
-        let a = old.len() - 1 - i
-        for j in 0..new.len() {
-            let b = new.len() - 1 - j
-            shared[a * wide + b] = if old[a] == new[b] { shared[(a + 1) * wide + b + 1] + 1 } else { std.num.max(shared[(a + 1) * wide + b], shared[a * wide + b + 1]) }
-        }
-    }
-    let out = Vec.filled<Option<u64>>(new.len(), .None)
-    let a: u64 = 0
-    let b: u64 = 0
-    while a < old.len() && b < new.len() {
-        if old[a] == new[b] {
-            out[b] = .Some(a)
-            a += 1
-            b += 1
-        } else if shared[(a + 1) * wide + b] >= shared[a * wide + b + 1] { a += 1 } else { b += 1 }
-    }
-    out
-}
-
-/// Draws `m`, for what a site draws in the browser. Every text in an island needs a `key` of its own.
-/// Screen readers get the whole text, and without animations it just changes.
-pub fn text_morph<M: std.Storable>(mut v: web.View<M>, key: str, m: Morph) {
-    v.span(key: key, class: "ui-morph") { v =>
-        v.span(class: "ui-visually-hidden") { v => v.text(m.text()) }
-        v.span(class: "ui-morph__letters", decorative: true) { v =>
-            v.presence("letters", m.letters, { letter => "${letter.id}" }, tag: "span", class: "ui-morph__letter", token: motion.REFLOW) { move letter, move at, v =>
-                // The stylesheet makes the letter's width and looks from it.
-                v.bind(.Style("--ui-morph-in", .Raw), at.progress)
-                v.attr("data-letter", letter.text)
-                if at.leaving { v.attr("data-leaving", "") }
-                v.span { v => v.span { v => if is_digit(letter.text) { rolling(mut v, letter.text) } else { v.text(letter.text) } } }
-            }
-        }
-    }
-}
-
-/// The digit, and for a moment the one it replaces, on the same spot.
-priv fn rolling<M: std.Storable>(mut v: web.View<M>, digit: str) {
-    v.span(class: "ui-morph__place") { v =>
-        v.presence("digit", [digit.clone()], { d => d.clone() }, tag: "span", class: "ui-morph__digit", token: motion.REFLOW) { move d, move at, v =>
-            v.bind(.Style("--ui-morph-roll", .Raw), at.signed)
-            v.text(d)
-        }
+/// Render plain text that animates when it changes. `cursor` is the optional caret in UTF-16 units.
+pub fn text_morph<M: std.Storable>(mut v: web.View<M>, text: str, options: MorphOptions = MorphOptions {}, cursor: Option<u64> = .None) {
+    v.el("ui-morph") { v =>
+        v.attr("style", "white-space: pre-wrap")
+        let encoded = options.encode()
+        if !encoded.is_empty() { v.attr("data-ui-morph-options", encoded) }
+        if options.locale != "en" { v.attr("lang", options.locale) }
+        if cursor is .Some(at) { v.attr("data-ui-morph-cursor", "$at") }
+        v.text(text)
     }
 }

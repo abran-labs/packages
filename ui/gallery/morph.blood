@@ -1,36 +1,136 @@
-/// The text morph on the Controls page.
+/// Text that morphs on the Controls page.
 namespace abran.ui.gallery
 
-priv const SAVES: [str; 3] = ["Save", "Saving", "Saved"]
-priv const WORDS: [str; 4] = ["Build the Pyramid", "Clean the Manga Shop", "Don't Ring the Bell", "Arisuna"]
-priv const COUNTS: [str; 5] = ["1,204", "1,318", "1,319", "998", "55,627"]
+priv const MORPH_SAVES: [str; 3] = ["Save changes", "Saving…", "Saved"]
+priv const MORPH_NAMES: [str; 3] = ["Build the Pyramid", "Clean the Manga Shop", "Don't Ring the Bell"]
+priv const MORPH_COUNTS: [str; 4] = ["1,204", "1,318", "1,319", "998"]
+priv const MORPH_PRICES: [str; 4] = ["$$24.00", "$$19.50", "$$12.99", "$$109.00"]
+priv const MORPH_ROWS: [str; 3] = [
+    "1. Nova\n2. Apex\n3. Blood",
+    "2. Apex\n3. Blood\n1. Nova",
+    "3. Blood\n1. Nova\n2. Apex",
+]
+priv const MORPH_PLUGINS: [str; 32] = [
+    "classic", "blur", "caseless", "countup", "dissolve", "fade", "flap", "glitch", "groups", "inflate",
+    "lookalike", "mask", "neon", "numbers", "odometer", "redline", "reveal", "ripple", "roll", "rows",
+    "scale", "scramble", "shatter", "slot", "smoke", "squash", "stamp", "tokens", "trend", "typewriter", "wave", "words",
+]
 
 @derive(Eq, Show)
-priv struct MorphState { save: abran.ui.Morph, word: abran.ui.Morph, count: abran.ui.Morph, step: (u64, u64, u64) }
-
-impl Default for MorphState {
-    fn default() -> Self { MorphState { save: abran.ui.Morph.new(SAVES[0]), word: abran.ui.Morph.new(WORDS[0]), count: abran.ui.Morph.new(COUNTS[0]), step: (0, 0, 0) } }
+priv struct MorphState {
+    save: u64 = 0
+    sample: u64 = 0
+    compare: u64 = 0
+    plugin: str = "classic"
 }
 
-@derive(Copy, Eq, Show)
-priv enum MorphMsg { Save, Word, Count }
+impl Default for MorphState {
+    fn default() -> Self { MorphState {} }
+}
+
+@derive(Eq, Show)
+priv enum MorphMsg { Save, Sample, Compare, Pick(str) }
 
 priv fn morph_on(mut s: MorphState, move msg: MorphMsg, mut _c: web.Cmds<MorphMsg>) {
-    match msg {
-        .Save => { s.step.0 = (s.step.0 + 1) % SAVES.len(); s.save.set(SAVES[s.step.0]) },
-        .Word => { s.step.1 = (s.step.1 + 1) % WORDS.len(); s.word.set(WORDS[s.step.1]) },
-        .Count => { s.step.2 = (s.step.2 + 1) % COUNTS.len(); s.count.set(COUNTS[s.step.2]) },
+    match move msg {
+        .Save => { s.save = (s.save + 1) % 3 },
+        .Sample => { s.sample += 1 },
+        .Compare => { s.compare += 1 },
+        .Pick(name) => { s.plugin = move name },
+    }
+}
+
+priv fn morph_pick(name: str) -> abran.ui.MorphPlugin {
+    match name {
+        "blur" => abran.ui.MorphPlugin.blur(),
+        "caseless" => abran.ui.MorphPlugin.caseless(),
+        "countup" => abran.ui.MorphPlugin.countup(),
+        "dissolve" => abran.ui.MorphPlugin.dissolve(),
+        "fade" => abran.ui.MorphPlugin.fade(),
+        "flap" => abran.ui.MorphPlugin.flap(),
+        "glitch" => abran.ui.MorphPlugin.glitch(),
+        "groups" => abran.ui.MorphPlugin.groups(),
+        "inflate" => abran.ui.MorphPlugin.inflate(),
+        "lookalike" => abran.ui.MorphPlugin.lookalike(),
+        "mask" => abran.ui.MorphPlugin.mask(),
+        "neon" => abran.ui.MorphPlugin.neon(),
+        "numbers" => abran.ui.MorphPlugin.numbers(),
+        "odometer" => abran.ui.MorphPlugin.odometer(),
+        "redline" => abran.ui.MorphPlugin.redline(),
+        "reveal" => abran.ui.MorphPlugin.reveal(),
+        "ripple" => abran.ui.MorphPlugin.ripple(),
+        "roll" => abran.ui.MorphPlugin.roll(),
+        "rows" => abran.ui.MorphPlugin.rows(),
+        "scale" => abran.ui.MorphPlugin.scale(),
+        "scramble" => abran.ui.MorphPlugin.scramble(),
+        "shatter" => abran.ui.MorphPlugin.shatter(),
+        "slot" => abran.ui.MorphPlugin.slot(),
+        "smoke" => abran.ui.MorphPlugin.smoke(),
+        "squash" => abran.ui.MorphPlugin.squash(),
+        "stamp" => abran.ui.MorphPlugin.stamp(),
+        "tokens" => abran.ui.MorphPlugin.tokens(),
+        "trend" => abran.ui.MorphPlugin.trend(),
+        "typewriter" => abran.ui.MorphPlugin.typewriter(),
+        "wave" => abran.ui.MorphPlugin.wave(),
+        "words" => abran.ui.MorphPlugin.words(),
+        _ => abran.ui.MorphPlugin.classic(),
+    }
+}
+
+priv fn morph_card(mut v: web.View<MorphMsg>, name: str, extra: str, contents: (mut web.View<MorphMsg>) -> ()) {
+    v.div(class: "g-morph__card") { v =>
+        v.h4 { v => v.text(name) }
+        v.div(class: extra) { v => contents(mut v) }
     }
 }
 
 priv fn morph_draw(s: MorphState, mut v: web.View<MorphMsg>) {
-    v.div(class: "g-row") { v =>
-        abran.ui.button(mut v, variant: .Accent, size: .Large) { v => v.attr("id", "morph-save"); v.on_click(.Save); abran.ui.text_morph(mut v, "save", s.save) }
-        abran.ui.button(mut v, size: .Large) { v => v.attr("id", "morph-word"); v.on_click(.Word); v.text("Next name") }
-        abran.ui.button(mut v, size: .Large) { v => v.attr("id", "morph-count"); v.on_click(.Count); v.text("Next number") }
+    v.p { v => v.text("Animate saved states, changing figures, and reordered text. Try a plugin on the sample below.") }
+    v.div(class: "g-morph__cards") { v =>
+        morph_card(mut v, "Project settings", "g-morph__save") { v =>
+            abran.ui.button(mut v, variant: .Accent) { v =>
+                v.attr("id", "morph-save")
+                v.on_click(.Save)
+                abran.ui.text_morph(mut v, MORPH_SAVES[s.save])
+            }
+        }
+        morph_card(mut v, "Store price", "g-morph__number") { v =>
+            abran.ui.text_morph(mut v, MORPH_PRICES[s.sample % MORPH_PRICES.len()], plugins: .Some([abran.ui.MorphPlugin.odometer()]))
+        }
+        morph_card(mut v, "Players online", "g-morph__number") { v =>
+            abran.ui.text_morph(mut v, MORPH_COUNTS[s.sample % MORPH_COUNTS.len()])
+        }
+        morph_card(mut v, "Leaderboard", "g-morph__rows") { v =>
+            abran.ui.text_morph(mut v, MORPH_ROWS[s.sample % MORPH_ROWS.len()], plugins: .Some([abran.ui.MorphPlugin.rows()]))
+        }
+        morph_card(mut v, "Featured game", "g-morph__name") { v =>
+            abran.ui.text_morph(mut v, MORPH_NAMES[s.sample % MORPH_NAMES.len()])
+        }
     }
-    v.p(class: "g-morph__big") { v => abran.ui.text_morph(mut v, "word", s.word) }
-    v.p(class: "g-morph__big g-morph__number") { v => abran.ui.text_morph(mut v, "count", s.count) }
+    v.div(class: "g-row") { v =>
+        abran.ui.button(mut v, variant: .Outline) { v => v.attr("id", "morph-sample"); v.on_click(.Sample); v.text("Update examples") }
+    }
+    v.div(class: "g-morph__playground") { v =>
+        v.div(class: "g-row") { v =>
+            v.label(class: "ui-field__label") { v => v.attr("for", "morph-plugin"); v.text("Plugin") }
+            v.select(id: "morph-plugin", class: "g-morph__picker") { v =>
+                v.on_change { move name => .Pick(move name) }
+                for name in MORPH_PLUGINS { v.option(name, name, s.plugin == name) }
+            }
+            abran.ui.button(mut v, variant: .Accent) { v => v.attr("id", "morph-compare"); v.on_click(.Compare); v.text("Morph sample") }
+        }
+        v.div(id: "morph-preview", class: "g-morph__preview") { v =>
+            let value = match s.plugin {
+                "countup" | "numbers" | "odometer" | "trend" => MORPH_COUNTS[s.compare % MORPH_COUNTS.len()].clone(),
+                "rows" => MORPH_ROWS[s.compare % MORPH_ROWS.len()].clone(),
+                "caseless" => if s.compare % 2 == 0 { "AbranLabs" } else { "ABRANLABS" },
+                "flap" => if s.compare % 2 == 0 { "GATE 12" } else { "GATE 09" },
+                "tokens" => if s.compare % 2 == 0 { "git switch dev" } else { "git status" },
+                _ => MORPH_NAMES[s.compare % MORPH_NAMES.len()].clone(),
+            }
+            abran.ui.text_morph(mut v, value, plugins: .Some([morph_pick(s.plugin)]))
+        }
+    }
 }
 
 priv fn morph_app() -> web.App<MorphState, MorphMsg, ()> { web.App.new("gallery-morph", morph_draw, morph_on) }

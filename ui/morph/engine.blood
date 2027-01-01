@@ -1,28 +1,403 @@
-/// The engine: Torph's text-morph/index.ts, dom.ts and the container half of animate.ts. `assets/morph.js` calls these.
+/// Torph's controller, instance lifetime, and batch scheduler.
 namespace abran.ui.morph
 
-/// Called once, before anything else. Everything below gets what it returns.
+pub struct EngineUpdate {
+    pub value: str
+    pub cursor: Option<u64> = .None
+    pub frame: bool = false
+}
+
+pub struct EngineUnit {
+    pub root: u32
+    pub options: Options
+    pub boxes: Vec<BoxNode> = []
+    pub sr: u32 = 0
+    pub rest: u32 = 0
+    pub axes: Axes = Axes {}
+    pub previous: Vec<Segment> = []
+    pub rendered: Vec<Segment> = []
+    pub parts: Vec<(str, Vec<Segment>)> = []
+    pub initial: bool = true
+    pub setup: bool = false
+    pub owns_dir: bool = false
+    pub dir: str = ""
+    pub ink: str = ""
+    pub ink_top: Option<f64> = .None
+    pub ink_bottom: Option<f64> = .None
+    pub morphing: bool = false
+    pub tweening: bool = false
+    pub waiting: bool = false
+    pub shown: str = ""
+    pub data: str = ""
+    pub pending: Option<EngineUpdate> = .None
+    pub jobs: Vec<ActionJob> = []
+    pub groups: Vec<ActionGroup> = []
+    pub unwaited: Vec<(u32, u32)> = []
+    pub container: Option<ContainerRun> = .None
+    pub work: Option<RenderWork> = .None
+}
+
+priv struct Engine {
+    pub units: Vec<EngineUnit> = []
+    pub queue: Vec<u32> = []
+    pub token: u32 = 0
+    pub dice: Dice
+    pub ids: Ids
+}
+
+priv enum EngineCommand {
+    Open(u32, str, str)
+    Configure(u32, str)
+    Update(u32, str, i32)
+    Flush
+    Wake(u32, f64)
+    Close(u32)
+}
+
+// Leave the mailbox in the hot box whenever a browser import can call back.
+priv struct EngineMailbox {
+    pub engine: Option<Engine>
+    pub pending: Vec<EngineCommand> = []
+}
+
 @export("morph_start")
-pub fn morph_start(seed: u32) -> u64 { seed.to_u64() }
+pub fn morph_start(seed: u32) -> u64 {
+    std.hot.box_new(EngineMailbox { engine: .Some(Engine { dice: Dice { seed }, ids: Ids.new() }) })
+}
 
-/// A text appeared on the page. `text` is its first value, which it already shows.
+priv fn engine_submit(h: u64, move command: EngineCommand) needs { Dom } {
+    let cmd = Option<EngineCommand>.Some(move command)
+    let available = std.hot.try_with_box_mut<EngineMailbox, Option<Engine>>(h) { mut mail =>
+        if std.mem.replace(mut cmd, .None) is .Some(c) { mail.pending.push(move c) }
+        std.mem.replace(mut mail.engine, .None)
+    } ?? .None
+    let .Some(engine) = move available else { return }
+    let active = Option<Engine>.Some(move engine)
+    loop {
+        let commands = std.hot.try_with_box_mut<EngineMailbox, Vec<EngineCommand>>(h) { mut mail =>
+            if mail.pending.is_empty() { mail.engine = std.mem.replace(mut active, .None) }
+            std.mem.replace(mut mail.pending, [])
+        } ?? []
+        if commands.is_empty() { return }
+        if std.mem.replace(mut active, .None) is .Some(e) {
+            for next in commands {
+                engine_command(mut e, next)
+            }
+            active = .Some(move e)
+        }
+    }
+}
+
+/// A root appeared. The first value is already in its markup.
 @export("morph_open")
-pub fn morph_open(h: u64, root: u32, options: [u8], text: [u8]) needs { Dom } {}
+pub fn morph_open(h: u64, root: u32, options: [u8], text: [u8]) needs { Dom } {
+    engine_submit(h, .Open(root, std.text.from_utf8_slice(options) ?? "", std.text.from_utf8_slice(text) ?? ""))
+}
 
-/// `options` as in `morph_open`: lines of `key=value`, see `Options`.
 @export("morph_configure")
-pub fn morph_configure(h: u64, root: u32, options: [u8]) needs { Dom } {}
+pub fn morph_configure(h: u64, root: u32, options: [u8]) needs { Dom } {
+    engine_submit(h, .Configure(root, std.text.from_utf8_slice(options) ?? ""))
+}
 
 /// Queues a new value. `cursor` is the caret in UTF-16 units, or -1.
 @export("morph_update")
-pub fn morph_update(h: u64, root: u32, text: [u8], cursor: i32) needs { Dom } {}
+pub fn morph_update(h: u64, root: u32, text: [u8], cursor: i32) needs { Dom } {
+    engine_submit(h, .Update(root, std.text.from_utf8_slice(text) ?? "", cursor))
+}
 
-/// Runs everything queued, phase by phase.
+/// Runs every queued update phase by phase.
 @export("morph_flush")
-pub fn morph_flush(h: u64) needs { Dom } {}
+pub fn morph_flush(h: u64) needs { Dom } { engine_submit(h, .Flush) }
 
 @export("morph_wake")
-pub fn morph_wake(h: u64, token: u32, now: f64) needs { Dom } {}
+pub fn morph_wake(h: u64, token: u32, now: f64) needs { Dom } {
+    engine_submit(h, .Wake(token, now))
+}
 
 @export("morph_close")
-pub fn morph_close(h: u64, root: u32) needs { Dom } {}
+pub fn morph_close(h: u64, root: u32) needs { Dom } { engine_submit(h, .Close(root)) }
+
+priv fn engine_index(units: [EngineUnit], root: u32) -> Option<u64> {
+    for i in 0..units.len() {
+        if units[i].root == root { return .Some(i) }
+    }
+    .None
+}
+
+priv fn engine_queue(mut e: Engine, i: u64, move update: EngineUpdate) {
+    if e.units[i].pending.is_none() { e.queue.push(e.units[i].root) }
+    e.units[i].pending = .Some(move update)
+}
+
+priv fn engine_command(mut e: Engine, cmd: EngineCommand) needs { Dom } {
+    match cmd {
+        .Open(root, source, value) => {
+            if engine_index(e.units, root).is_some() { return }
+            let options = Options.parse(source)
+            let plugins = options.plugins()
+            options.resolve(plugins)
+            let ink = engine_ink(plugins)
+            e.units.push(EngineUnit { root, options: move options, ink })
+            engine_queue(mut e, e.units.len() - 1, EngineUpdate { value: value.clone() })
+        }
+        .Configure(root, source) => {
+            let .Some(i) = engine_index(e.units, root) else { return }
+            let options = Options.parse(source)
+            if options.plugin_key != e.units[i].options.plugin_key {
+                let old = e.units[i].pending.clone() ?? EngineUpdate { value: e.units[i].data.clone() }
+                e.units[i].destroy()
+                let plugins = options.plugins()
+                options.resolve(plugins)
+                let ink = engine_ink(plugins)
+                e.units[i] = EngineUnit { root, options: move options, ink }
+                engine_queue(mut e, i, move old)
+            } else {
+                options.resolve(options.plugins())
+                e.units[i].options = options
+                if e.units[i].setup { e.units[i].flags() }
+            }
+        }
+        .Update(root, value, cursor) => {
+            if engine_index(e.units, root) is .Some(i) {
+                engine_queue(mut e, i, EngineUpdate {
+                    value: value.clone(), cursor: if cursor < 0 { .None } else { .Some(cursor.to_u64()) },
+                })
+            }
+        }
+        .Flush => { engine_flush(mut e) }
+        .Wake(token, now) => {
+            for i in 0..e.units.len() {
+                if e.units[i].take_job(token) is .Some(job) {
+                    if e.units[i].wake(mut e.token, mut e.dice, move job, now) is .Some(next) {
+                        engine_queue(mut e, i, move next)
+                        engine_flush(mut e)
+                    }
+                    break
+                }
+            }
+        }
+        .Close(root) => {
+            if engine_index(e.units, root) is .Some(i) {
+                if e.units.try_remove(i) is .Some(u) { u.destroy() }
+            }
+        }
+    }
+}
+
+priv fn engine_flush(mut e: Engine) needs { Dom } {
+    while !e.queue.is_empty() {
+        let roots = std.mem.replace(mut e.queue, [])
+        let live: Vec<(u64, Vec<Plugin>, bool)> = []
+        for root in roots {
+            if engine_index(e.units, root) is .Some(i) {
+                let pending = std.mem.replace(mut e.units[i].pending, .None)
+                if pending is .Some(update) {
+                    let plugins = e.units[i].options.plugins()
+                    if e.units[i].begin(plugins, update) { live.push((i, move plugins, true)) }
+                }
+            }
+        }
+        let active = live.len() != 0
+        while active {
+            active = false
+            for k in 0..live.len() {
+                if !live[k].2 { continue }
+                let i = live[k].0
+                live[k].2 = e.units[i].step(live[k].1, mut e.ids, mut e.token, mut e.dice)
+                active = active || live[k].2
+            }
+        }
+        let nodes: Vec<u32> = []
+        let tokens: Vec<u32> = []
+        for u in mut e.units {
+            for (node, token) in u.unwaited {
+                nodes.push(node)
+                tokens.push(token)
+            }
+            u.unwaited.clear()
+        }
+        if !nodes.is_empty() { Dom.idle_many(nodes, tokens) }
+    }
+}
+
+pub fn EngineUnit.disabled(u: EngineUnit, state: u32) -> bool {
+    u.options.disabled || (u.options.reduced && state & 1 != 0)
+}
+
+priv fn EngineUnit.flags(u: EngineUnit) needs { Dom } {
+    if u.options.debug { box_attr(u.root, "ui-morph-debug") }
+    else { box_no_attr(u.root, "ui-morph-debug") }
+    if u.options.will_change { box_attr(u.root, "ui-morph-will-change") }
+    else { box_no_attr(u.root, "ui-morph-will-change") }
+}
+
+pub fn EngineUnit.prepare(mut u: EngineUnit) needs { Dom } {
+    if !u.setup {
+        u.setup = true
+        u.owns_dir = !Dom.has_attr(u.root, std.bytes.of_str("dir"))
+        box_attr(u.root, "ui-morph-root")
+        u.flags()
+    }
+}
+
+pub fn EngineUnit.clear_boxes(mut u: EngineUnit) needs { Dom } {
+    for b in u.boxes { b.remove() }
+    u.boxes.clear()
+    if u.rest != 0 { Dom.remove(u.rest); u.rest = 0 }
+}
+
+pub fn EngineUnit.clear_text(mut u: EngineUnit) needs { Dom } {
+    u.clear_boxes()
+    if u.sr != 0 { Dom.remove(u.sr); u.sr = 0 }
+}
+
+priv fn EngineUnit.destroy(mut u: EngineUnit) needs { Dom } {
+    u.stop_tween()
+    u.clear_container()
+    u.abort_actions(true)
+    Dom.unsnapshot(u.root)
+    Dom.cancel_all(u.root)
+    u.clear_text()
+    box_text(u.root, u.data)
+    box_style(u.root, "--ui-morph-ink-top", "")
+    box_style(u.root, "--ui-morph-ink-bottom", "")
+    box_no_attr(u.root, "ui-morph-root")
+    box_no_attr(u.root, "ui-morph-debug")
+    box_no_attr(u.root, "ui-morph-will-change")
+    if u.owns_dir { box_no_attr(u.root, "dir") }
+}
+
+pub fn EngineUnit.accessible(mut u: EngineUnit) needs { Dom } {
+    if u.sr == 0 {
+        // Discard SSR or disabled-mode text before making the accessible stand-in.
+        if u.rest == 0 && u.boxes.is_empty() { box_text(u.root, "") }
+        u.sr = Dom.make(0)
+        box_attr(u.sr, "ui-morph-sr")
+        let before = if u.rest != 0 { u.rest } else if u.boxes.len() != 0 { u.boxes[0].node } else { 0 }
+        Dom.insert(u.root, u.sr, before)
+    }
+    box_text(u.sr, u.data)
+}
+
+pub fn EngineUnit.sync_text(mut u: EngineUnit, value: str) needs { Dom } {
+    u.accessible()
+    if u.owns_dir {
+        let dir = if Dom.classes(std.bytes.of_str(value)) & 32 != 0 { "rtl" } else { "ltr" }
+        if dir != u.dir {
+            box_attr(u.root, "dir", dir)
+            u.dir = dir
+        }
+    }
+}
+
+pub fn EngineUnit.rest_text(mut u: EngineUnit, value: str) needs { Dom } {
+    u.clear_boxes()
+    u.rest = box_rest(value)
+    Dom.insert(u.root, u.rest, 0)
+}
+
+pub fn engine_boxed(plugins: [Plugin], value: str) -> bool {
+    for p in plugins {
+        if p.boxes is .Some(boxes) {
+            if boxes(value) { return true }
+        }
+    }
+    false
+}
+
+priv fn engine_ink(plugins: [Plugin]) -> str {
+    let ink: str = ""
+    for p in plugins {
+        for (_, h) in p.kinds {
+            if h.slot { engine_add_ink(mut ink, h.ink) }
+        }
+        if box_hooks(p.animate, "text") is .Some(i) {
+            let spec = p.animate[i].1
+            if spec.slot { engine_add_ink(mut ink, spec.ink) }
+        }
+    }
+    ink
+}
+
+priv fn engine_add_ink(mut ink: str, s: str) {
+    let glyphs = if s.is_empty() { "0123456789$€£¥%,." } else { s.clone() }
+    let at: u64 = 0
+    while at < glyphs.len() {
+        let to = at + std.text.decode_char(glyphs, at).len
+        let glyph = glyphs[at..to]
+        if !ink.contains(glyph) { ink.push(glyph) }
+        at = to
+    }
+}
+
+pub fn EngineUnit.stop_tween(mut u: EngineUnit) needs { Dom } {
+    u.tweening = false
+    let i: u64 = 0
+    while i < u.jobs.len() {
+        if u.jobs[i].wake is .Tween(_, _) {
+            Dom.forget(u.jobs[i].token)
+            let _ = u.jobs.try_remove(i)
+        } else { i += 1 }
+    }
+}
+
+pub fn EngineUnit.play_tween(mut u: EngineUnit, mut id: u32, frames: [Step]) needs { Dom } {
+    u.tweening = true
+    for i in 0..frames.len() {
+        let token = u.job(mut id, 0, .Tween(frames[i].clone(), i + 1 == frames.len()))
+        Dom.after(frames[i].at, token)
+    }
+}
+
+priv fn engine_tween_value(frame: Step) -> str needs { Dom } {
+    if frame.value is .Some(s) { return s.clone() }
+    let raw = Vec.filled<u8>(512, 0)
+    let n = Dom.format(frame.number, frame.decimals.to_u32(), frame.grouped, mut raw).to_u64()
+    let out = frame.before.clone()
+    if n <= raw.len() { out.push(std.text.from_utf8_slice(raw[0..n]) ?? "") }
+    out.push(frame.after)
+    out
+}
+
+pub fn EngineUnit.settle(mut u: EngineUnit, mut id: u32) needs { Dom } {
+    u.waiting = false
+    let token = u.job(mut id, 0, .Settle)
+    Dom.after(u.options.duration, token)
+}
+
+priv fn EngineUnit.check_settle(mut u: EngineUnit, mut id: u32) needs { Dom } {
+    if !u.setup { return }
+    for g in u.groups {
+        if g.wait { u.waiting = true; return }
+    }
+    for job in u.jobs {
+        if job.wake is .CloseUp { u.waiting = true; return }
+    }
+    u.waiting = false
+    let token = u.job(mut id, 0, .Settle)
+    if Dom.idle(u.root, true, token) { return }
+    if u.container.is_some() { Dom.frame(token); return }
+    let _ = u.take_job(token)
+    if !engine_boxed(u.options.plugins(), u.shown) { u.rest_text(u.shown.clone()) }
+    if u.morphing && !u.tweening {
+        u.morphing = false
+        Dom.event(u.root, 1)
+    }
+}
+
+priv fn EngineUnit.wake(mut u: EngineUnit, mut id: u32, mut dice: Dice, move job: ActionJob, now: f64) -> Option<EngineUpdate> needs { Dom } {
+    match job.wake {
+        .Tween(frame, last) => {
+            if u.pending.is_none() {
+                if last { u.tweening = false }
+                return .Some(EngineUpdate { value: engine_tween_value(frame), frame: true })
+            }
+        }
+        .Settle => { u.check_settle(mut id) }
+        .Container => { u.clear_container() }
+        .CloseUp => { u.close_up(mut id) }
+        _ => { u.action_wake(mut id, mut dice, move job, now) }
+    }
+    if u.waiting { u.check_settle(mut id) }
+    .None
+}

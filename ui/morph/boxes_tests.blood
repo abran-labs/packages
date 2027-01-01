@@ -1,0 +1,8 @@
+namespace abran.ui.morph
+
+test "boxes: restore spaces from the same UTF-16 positions" {
+    assert box_spaced("a b", "a b") == "a b"
+    assert box_spaced("😀 ₪", "aa ₪") == "😀 ₪"
+    assert box_spaced("aa ₪", "😀 ₪") == "aa ₪"
+    assert box_spaced("a b ", "a b") == "a b "
+}

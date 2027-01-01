@@ -14,6 +14,12 @@ test "src/generated matches its sources" {
         for file in outputs("ui")? {
             assert std.sys.Fs.read_text("ui/src/generated/${file.path}")? == file.text
         }
+        let wasm = std.sys.Fs.read_text("ui/src/generated/morph_wasm.blood")?
+        let at = wasm.find(MORPH_CONST)? + MORPH_CONST.len()
+        assert wasm.ends_with("\"\n")
+        let bytes = std.enc.base64_decode_vec(std.bytes.of_str(wasm[at..(wasm.len() - 2)]), .Standard)?
+        assert bytes.len() > 8 && bytes[0] == 0 && bytes[1] == 'a' && bytes[2] == 's' && bytes[3] == 'm'
+        assert wasm == morph_wasm_source("ui", bytes)?
     }
 }
 

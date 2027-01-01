@@ -1,0 +1,116 @@
+namespace abran.ui.morph
+
+priv const OPTIONS_EASE: str = "cubic-bezier(0.19, 1, 0.22, 1)"
+
+pub struct Options {
+    pub duration: f64 = 400.0
+    pub ease: str = OPTIONS_EASE
+    pub own_ease: bool = false
+    pub decimal: str = "."
+    pub disabled: bool = false
+    pub reduced: bool = true
+    pub will_change: bool = false
+    pub debug: bool = false
+    pub spring: Option<Spring> = .None
+    pub plugin_key: Vec<Vec<str>> = []
+}
+
+priv fn options_plugin(line: str) -> Vec<str> {
+    let fields: Vec<str> = []
+    let piece: str = ""
+    let escaped = false
+    let start: u64 = 0
+    for at in 0..line.len() {
+        let b = line.byte(at)
+        if escaped {
+            if b == 110 {
+                piece.push("\n")
+                start = at + 1
+            }
+            escaped = false
+        } else if b == 124 || b == 92 {
+            piece.push(line[start..at])
+            start = at + 1
+            if b == 92 {
+                escaped = true
+            } else {
+                fields.push(move piece)
+                piece = ""
+            }
+        }
+    }
+    piece.push(line[start..line.len()])
+    fields.push(move piece)
+    fields
+}
+
+priv fn options_number(parts: [str], i: u64, fallback: f64) -> f64 {
+    if i >= parts.len() { return fallback }
+    std.num.parse_f64(parts[i]) ?? fallback
+}
+
+pub fn Options.parse(source: str) -> Options {
+    let out = Options {}
+    for line in source.split("\n") {
+        let at = line.find("=") ?? line.len()
+        if at == line.len() { continue }
+        let value = line[at + 1..line.len()]
+        match line[0..at] {
+            "duration" => { out.duration = std.num.parse_f64(value) ?? 400.0 }
+            "ease" => {
+                out.ease = value.clone()
+                out.own_ease = true
+            }
+            "decimal" => { out.decimal = value.clone() }
+            "disabled" => { out.disabled = value == "1" }
+            "reduced" => { out.reduced = value != "0" }
+            "will-change" => { out.will_change = value == "1" }
+            "debug" => { out.debug = value == "1" }
+            "spring" => {
+                let p = std.text.split_whitespace(value)
+                out.spring = .Some(Spring {
+                    stiffness: options_number(p, 0, 100.0),
+                    damping: options_number(p, 1, 10.0),
+                    mass: options_number(p, 2, 1.0),
+                    precision: options_number(p, 3, 0.001),
+                })
+            }
+            "plugin" => { out.plugin_key.push(options_plugin(value)) }
+            _ => {}
+        }
+    }
+    out
+}
+
+pub fn Options.plugins(o: Options) -> Vec<Plugin> {
+    if o.plugin_key.is_empty() {
+        return [classic()]
+    }
+    let result: Vec<Plugin> = []
+    for line in o.plugin_key {
+        if line[0] != "" {
+            if plugin(line[0], line[1..line.len()]) is .Some(p) {
+                result.push(move p)
+            }
+        }
+    }
+    result
+}
+
+pub fn Options.resolve(mut o: Options, plugins: [Plugin]) needs { Dom } {
+    let spring = o.spring
+    if spring.is_none() && !o.own_ease {
+        for p in plugins {
+            if p.spring.is_some() {
+                spring = p.spring
+                break
+            }
+        }
+    }
+    if spring is .Some(s) {
+        let (ease, duration) = s.resolve()
+        o.duration = duration
+        o.ease = ease
+    }
+    if !Dom.easing(std.bytes.of_str(o.ease)) { o.ease = OPTIONS_EASE }
+}

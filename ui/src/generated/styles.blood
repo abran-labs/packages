@@ -1615,42 +1615,4 @@ img.ui-avatar[data-initials]::after {
   .ui-account-trigger__badge {
     transition: none;
   }
-}
-
-.ui-morph { display: inline-block; white-space: pre; }
-/* Copied text has the letters once. */
-.ui-morph > .ui-visually-hidden { user-select: none; }
-/* Every letter is a box of its own, so pairs can't move closer together or join. */
-.ui-morph__letters { font-kerning: none; font-variant-ligatures: none; font-variant-numeric: tabular-nums; }
-.ui-morph__letter { display: inline-block; }
-
-/* A hidden copy of the letter gives the box its width, and grows or shrinks with its font size. */
-.ui-morph__letter:not([data-leaving])::before, .ui-morph__letter[data-leaving]::after {
-  content: attr(data-letter); content: attr(data-letter) / "";
-  visibility: hidden; font-size: calc(clamp(0, var(--ui-morph-in, 1), 1) * 1em); line-height: 0;
-}
-
-/* The letter itself takes no room. A new one hangs on its box's right edge and an old one on its left. */
-.ui-morph__letter > span { display: inline-block; width: 0; }
-.ui-morph__letter > span > span {
-  display: inline-block;
-  translate: -100% 0;
-  opacity: clamp(0, var(--ui-morph-in, 1) * 1.6 - 0.6, 1);
-  scale: calc(0.9 + 0.1 * var(--ui-morph-in, 1));
-}
-.ui-morph__letter[data-leaving] > span > span { translate: none; }
-
-/* Digits roll down: the roll goes from 1 to 0 for a new one and from 0 to -1 for an old one. */
-.ui-morph__place { display: inline-grid; }
-.ui-morph__digit {
-  grid-area: 1 / 1;
-  opacity: calc(1 - 1.4 * max(var(--ui-morph-roll, 0), -1 * var(--ui-morph-roll, 0)));
-  translate: 0 calc(var(--ui-morph-roll, 0) * -0.7em);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-morph__letter[data-leaving], .ui-morph__digit[inert] { display: none; }
-  .ui-morph__digit { opacity: 1; translate: none; }
-  .ui-morph__letter::before { font-size: 1em !important; }
-  .ui-morph__letter > span > span { opacity: 1; scale: none; }
 }"#
