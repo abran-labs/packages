@@ -7,7 +7,7 @@ pub struct Footer {
     /// Makes the note a link.
     pub note_href: str = ""
     pub links: Vec<Link> = []
-    /// An icon, its name and its address, in the order to show them.
+    /// An icon, its name and its address. They show in the order of `Icon`, however they are listed here.
     pub socials: Vec<Social> = []
 }
 
@@ -46,8 +46,10 @@ priv fn footer_side<M: std.Storable>(mut v: web.View<M>, f: Footer) {
         }
     }
     if !f.socials.is_empty() {
+        let socials = f.socials.clone()
+        socials.sort_by_key { social => social.icon }
         v.div(class: "ui-footer__socials") { v =>
-            for social in f.socials {
+            for social in socials {
                 v.link(social.href, class: "ui-footer__social", label: social.label) { v =>
                     v.attr("target", "_blank")
                     v.attr("rel", "noreferrer")

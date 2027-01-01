@@ -1,7 +1,7 @@
 namespace abran.ui
 
-/// Outline icons from Tabler (MIT), apart from the X and Roblox marks.
-@derive(Copy, Eq, Show)
+/// Outline icons from Tabler (MIT), apart from the X and Roblox marks. A footer shows its socials in this order.
+@derive(Copy, Eq, Ord, Show)
 pub enum Icon { Menu, Close, ChevronDown, Github, X, Youtube, Roblox, Discord }
 
 /// An outline icon from the `d` of its paths, drawn on a 24px grid.
