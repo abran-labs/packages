@@ -235,7 +235,7 @@ priv fn EngineUnit.flags(u: EngineUnit) needs { Dom } {
 pub fn EngineUnit.prepare(mut u: EngineUnit) needs { Dom } {
     if !u.setup {
         u.setup = true
-        u.owns_dir = !Dom.has_attr(u.root, std.bytes.of_str("dir"))
+        u.owns_dir = !Dom.has_attr(u.root, "dir")
         box_attr(u.root, "ui-morph-root")
         u.flags()
     }
@@ -283,7 +283,7 @@ pub fn EngineUnit.accessible(mut u: EngineUnit) needs { Dom } {
 pub fn EngineUnit.sync_text(mut u: EngineUnit, value: str) needs { Dom } {
     u.accessible()
     if u.owns_dir {
-        let dir = if Dom.classes(std.bytes.of_str(value)) & 32 != 0 { "rtl" } else { "ltr" }
+        let dir = if Dom.classes(value) & 32 != 0 { "rtl" } else { "ltr" }
         if dir != u.dir {
             box_attr(u.root, "dir", dir)
             u.dir = dir

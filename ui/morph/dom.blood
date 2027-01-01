@@ -119,7 +119,7 @@ pub service Text {
 pub layer Browser(root: u32): Text needs { Dom } {
     fn cut(text: str, words: bool) -> Vec<str> {
         let ends = Vec.filled<u32>(text.len(), 0)
-        let count = Dom.cut(root, std.bytes.of_str(text), words, mut ends).to_u64()
+        let count = Dom.cut(root, text, words, mut ends).to_u64()
         let out: Vec<str> = []
         let from: u64 = 0
         for i in 0..count {
@@ -129,7 +129,7 @@ pub layer Browser(root: u32): Text needs { Dom } {
         }
         out
     }
-    fn classes(text: str) -> u32 { Dom.classes(std.bytes.of_str(text)) }
-    fn joins(font: u32, a: str, b: str) -> bool { Dom.joins(font, std.bytes.of_str(a), std.bytes.of_str(b)) }
-    fn swaps(font: u32, left: str, mid: str, right: str) -> bool { Dom.swaps(font, std.bytes.of_str(left), std.bytes.of_str(mid), std.bytes.of_str(right)) }
+    fn classes(text: str) -> u32 { Dom.classes(text) }
+    fn joins(font: u32, a: str, b: str) -> bool { Dom.joins(font, a, b) }
+    fn swaps(font: u32, left: str, mid: str, right: str) -> bool { Dom.swaps(font, left, mid, right) }
 }

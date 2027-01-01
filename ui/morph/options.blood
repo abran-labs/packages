@@ -112,5 +112,5 @@ pub fn Options.resolve(mut o: Options, plugins: [Plugin]) needs { Dom } {
         o.duration = duration
         o.ease = ease
     }
-    if !Dom.easing(std.bytes.of_str(o.ease)) { o.ease = OPTIONS_EASE }
+    if !Dom.easing(o.ease) { o.ease = OPTIONS_EASE }
 }

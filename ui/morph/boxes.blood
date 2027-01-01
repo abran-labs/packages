@@ -48,19 +48,19 @@ pub fn box_slot(plugins: [Plugin], s: Segment) -> bool {
 }
 
 pub fn box_attr(node: u32, name: str, value: str = "") needs { Dom } {
-    Dom.attr(node, std.bytes.of_str(name), std.bytes.of_str(value))
+    Dom.attr(node, name, value)
 }
 
 pub fn box_no_attr(node: u32, name: str) needs { Dom } {
-    Dom.no_attr(node, std.bytes.of_str(name))
+    Dom.no_attr(node, name)
 }
 
 pub fn box_style(node: u32, name: str, text: str, args: [f64] = []) needs { Dom } {
-    Dom.style(node, std.bytes.of_str(name), std.bytes.of_str(text), args)
+    Dom.style(node, name, text, args)
 }
 
 pub fn box_text(node: u32, text: str) needs { Dom } {
-    Dom.text(node, std.bytes.of_str(text))
+    Dom.text(node, text)
 }
 
 pub fn BoxNode.sync(mut b: BoxNode, plugins: [Plugin], s: Segment) needs { Dom } {
@@ -144,7 +144,8 @@ pub fn box_rest(text: str) -> u32 needs { Dom } {
     let node = Dom.make(2)
     box_attr(node, "ui-morph-text")
     box_attr(node, "aria-hidden", "true")
-    Dom.lines(node, std.bytes.of_str(if text == "" { "​" } else { text.clone() }))
+    if text == "" { Dom.lines(node, "​") }
+    else { Dom.lines(node, text) }
     node
 }
 

@@ -70,7 +70,7 @@ priv fn render_clip(u: EngineUnit, plugins: [Plugin], font: u32, style: [f64], s
     let previous = for s in u.rendered { if box_slot(plugins, s) { break true } } else { false }
     if !any && !previous { return SlotClip {} }
     let m = Vec.filled<f64>(4, 0.0)
-    if !Dom.ink(font, std.bytes.of_str(u.ink), mut m) { return SlotClip {} }
+    if !Dom.ink(font, u.ink, mut m) { return SlotClip {} }
     let features = Dom.features()
     if features & 1 == 0 { return SlotClip {} }
     let fade = if style[2].is_nan() { style[0] * 0.15 } else { style[2] }
