@@ -51,7 +51,7 @@
   transition: color 200ms;
 }
 
-.ui-nav__item:hover {
+.ui-nav__item:not([data-soon]):hover {
   color: var(--ui-primary-text);
 }
 
@@ -62,6 +62,23 @@
 .ui-nav__item:focus-visible {
   outline: 2px solid var(--ui-ring);
   outline-offset: 2px;
+}
+
+/* A page that isn't there yet. */
+.ui-nav__item[data-soon] {
+  gap: 8px;
+  color: var(--ui-faint-foreground);
+  cursor: default;
+}
+
+.ui-nav__soon {
+  padding: 1px 5px;
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted-foreground);
+  font: 500 10px/14px var(--ui-font-sans);
+  letter-spacing: 0.02em;
+  text-transform: none;
+  white-space: nowrap;
 }
 
 .ui-nav__label {

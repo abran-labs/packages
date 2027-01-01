@@ -5,6 +5,8 @@ pub struct Footer {
     pub note: str = ""
     /// Makes the note a link.
     pub note_href: str = ""
+    /// A line in the middle, at the top.
+    pub center: str = ""
     pub links: Vec<Link> = []
     /// An icon, its name and its address, in the order to show them.
     pub socials: Vec<Social> = []
@@ -24,6 +26,7 @@ pub fn footer<M: std.Storable>(mut v: web.View<M>, f: Footer) {
                     }
                 }
             }
+            if !f.center.is_empty() { v.p(class: "ui-footer__center") { v => v.text(f.center) } }
             if !f.links.is_empty() || !f.socials.is_empty() {
                 v.div(class: "ui-footer__side") { v => footer_side(mut v, f) }
             }

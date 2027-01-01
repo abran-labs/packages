@@ -47,6 +47,16 @@
   text-underline-offset: 4px;
 }
 
+/* In the middle of the page on wide windows, above the rest on narrow ones. */
+.ui-footer__center {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+}
+
 /* No links and no socials: the two lines take the ends of one row. */
 .ui-footer__grid:not(:has(> .ui-footer__side)) > .ui-footer__text {
   grid-column: 1 / -1;
@@ -115,6 +125,17 @@
 .ui-footer a:focus-visible {
   outline: 2px solid var(--ui-ring);
   outline-offset: 2px;
+}
+
+@media (min-width: 900px) {
+  .ui-footer__grid:has(> .ui-footer__center) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .ui-footer__center {
+    grid-column: 2;
+    align-self: start;
+  }
 }
 
 @media (min-width: 640px) {

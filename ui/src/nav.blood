@@ -6,9 +6,14 @@ pub struct Link {
     pub href: str
     /// The pages below this one are not part of it.
     pub exact: bool = false
+    /// For a page that isn't there yet: what stands beside the label, which is then no link.
+    pub soon: str = ""
 }
 
 pub fn Link.new(label: str, href: str) -> Link { Link { label: label.clone(), href: href.clone() } }
+
+/// A page that isn't there yet: `Link.coming("Docs", "In development")`.
+pub fn Link.coming(label: str, soon: str) -> Link { Link { label: label.clone(), href: "", soon: soon.clone() } }
 
 priv fn without_slash(path: str) -> view str {
     if path.len() > 1 && path.ends_with("/") { path[0..(path.len() - 1)] } else { path }
@@ -95,7 +100,13 @@ priv fn nav_draw(s: NavState, mut v: web.View<NavMsg>) {
         let link = s.links[i]
         v.span(class: "ui-nav__entry") { v =>
             if i > 0 { v.span(class: "ui-nav__separator", decorative: true) { v => v.text("|") } }
-            if s.topic.is_empty() {
+            if !link.soon.is_empty() {
+                v.span(class: "ui-nav__item") { v =>
+                    v.attr("data-soon", "")
+                    v.span(class: "ui-nav__label") { v => v.text(link.label) }
+                    v.span(class: "ui-nav__soon") { v => v.text(link.soon) }
+                }
+            } else if s.topic.is_empty() {
                 v.link(link.href, class: "ui-nav__item") { v =>
                     // Or `sub.route` changes the address itself, without the page.
                     v.attr("data-native", "")

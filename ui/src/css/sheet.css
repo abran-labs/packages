@@ -133,9 +133,15 @@ dialog.ui-sheet:not([open])::backdrop {
     background-color 150ms;
 }
 
-.ui-sheet__link:hover {
+.ui-sheet__link:not([data-soon]):hover {
   background: color-mix(in oklab, var(--ui-accent) 60%, transparent);
   color: var(--ui-foreground);
+}
+
+.ui-sheet__link[data-soon] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .ui-sheet__link[aria-current="page"] {
