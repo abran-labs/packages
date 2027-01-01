@@ -165,6 +165,9 @@ body {
     color-mix(in oklab, var(--ui-primary) 14%, var(--ui-background)) 0%,
     var(--ui-background) 40%
   );
+  /* Keep the glow behind the stars the same size when the next page is taller. */
+  background-size: 100% 100vh;
+  background-repeat: no-repeat;
 }
 
 ::selection {
@@ -1259,14 +1262,14 @@ dialog.ui-sheet:not([open])::backdrop {
 .ui-nav__bar {
   left: 0;
   width: 0;
+  transform-origin: left center;
   opacity: 0;
 }
 
 .ui-nav__row[data-measured="moving"] .ui-nav__bar {
   transition:
-    left var(--nav-speed) cubic-bezier(0.22, 1, 0.36, 1),
-    width var(--nav-speed) cubic-bezier(0.22, 1, 0.36, 1),
-    opacity var(--nav-speed) cubic-bezier(0.22, 1, 0.36, 1);
+    transform var(--nav-speed) cubic-bezier(0.25, 0.7, 0.25, 1),
+    opacity var(--nav-speed) ease;
 }
 
 .ui-nav[data-density="compact"] {
@@ -1376,6 +1379,14 @@ dialog.ui-sheet:not([open])::backdrop {
   letter-spacing: 0.16em;
   text-decoration: none;
   text-transform: uppercase;
+}
+
+/* An address reads like the text across from it. */
+.ui-footer__link[href^="mailto:"] {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .ui-footer__socials {

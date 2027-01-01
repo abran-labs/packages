@@ -97,14 +97,14 @@
 .ui-nav__bar {
   left: 0;
   width: 0;
+  transform-origin: left center;
   opacity: 0;
 }
 
 .ui-nav__row[data-measured="moving"] .ui-nav__bar {
   transition:
-    left var(--nav-speed) cubic-bezier(0.22, 1, 0.36, 1),
-    width var(--nav-speed) cubic-bezier(0.22, 1, 0.36, 1),
-    opacity var(--nav-speed) cubic-bezier(0.22, 1, 0.36, 1);
+    transform var(--nav-speed) cubic-bezier(0.25, 0.7, 0.25, 1),
+    opacity var(--nav-speed) ease;
 }
 
 .ui-nav[data-density="compact"] {

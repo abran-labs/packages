@@ -7,8 +7,10 @@ const KEEP_MS = 30000;
 const NAV = ".ui-nav a[href], .ui-sheet__list a[href], .ui-sidenav a[href]";
 
 const header = document.querySelector(".ui-header");
+// Cloudflare can add its analytics beacon to a document but omit it from the same URL fetched as HTML.
 const files = (doc) =>
-  [...doc.querySelectorAll('link[rel="stylesheet"], script[src]')].map((e) => e.getAttribute("href") ?? e.getAttribute("src")).join("\n");
+  [...doc.querySelectorAll('link[rel="stylesheet"], script[src]:not([data-cf-beacon])')]
+    .map((e) => e.getAttribute("href") ?? e.getAttribute("src")).join("\n");
 const here = () => location.pathname + location.search;
 
 if (header) start();
@@ -63,7 +65,7 @@ function start() {
     // Signing in or out changes the header, and must never be fetched ahead.
     if (a.closest(".ui-header__account") && !a.matches(NAV)) return null;
     if (/\.(?!html?$)\w+$/i.test(a.pathname)) return null;
-    return a.pathname + a.search === shown ? null : a;
+    return a;
   }
 
   const after = (el) => {
@@ -141,6 +143,16 @@ function start() {
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const a = linkOf(event);
     if (!a) return;
+    if (a.pathname + a.search === shown) {
+      // Re-selecting the current page also cancels a pending navigation.
+      // Leave fragment links and links outside the navigation to the browser.
+      if (!a.hash && a.href === location.href && a.matches(`${NAV}, .ui-header__brand`)) {
+        event.preventDefault();
+        turn++;
+        scrollTo({ top: 0, behavior: "instant" });
+      }
+      return;
+    }
     event.preventDefault();
     show(a.href, false);
   }, true);
@@ -148,7 +160,7 @@ function start() {
   for (const type of ["pointerover", "pointerdown", "focusin"]) {
     addEventListener(type, (event) => {
       const a = linkOf(event);
-      if (a?.matches(NAV)) load(a.href).catch(() => {});
+      if (a?.matches(NAV) && a.pathname + a.search !== shown) load(a.href).catch(() => {});
     }, { capture: true, passive: true });
   }
 

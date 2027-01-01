@@ -169,8 +169,10 @@ priv fn place_bar(mut s: NavState, label: Option<web.Rect>, mut c: web.Cmds<NavM
     let width = std.num.max(14.0f32, std.f32.round(rect.width - 8.0))
     // The last letter's spacing is part of the label; 1px moves the line back under the text.
     let left = rect.left - s.row.left + (rect.width - width) / 2.0 - 1.0
-    c.set_style(.Select(BAR), "left", "${left}px")
-    c.set_style(.Select(BAR), "width", "${width}px")
+    // Keep the same box throughout the slide so it doesn't need layout on every frame.
+    let base = 64.0f32
+    if s.bar is .None { c.set_style(.Select(BAR), "width", "${base}px") }
+    c.set_style(.Select(BAR), "transform", "translateX(${left}px) scaleX(${width / base})")
     c.set_style(.Select(BAR), "opacity", "1")
     if s.bar is .None {
         s.bar = .Placed

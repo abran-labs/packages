@@ -80,6 +80,14 @@
   text-transform: uppercase;
 }
 
+/* An address reads like the text across from it. */
+.ui-footer__link[href^="mailto:"] {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .ui-footer__socials {
   display: flex;
   gap: 4px;
