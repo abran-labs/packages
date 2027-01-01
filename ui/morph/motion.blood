@@ -79,7 +79,7 @@ fn motion_number(s: str) -> Option<f64> {
     if s.starts_with("0x") { return motion_radix(s, 4) }
     if s.starts_with("0o") { return motion_radix(s, 3) }
     if s.starts_with("0b") { return motion_radix(s, 1) }
-    let parsed: Option<f64> = try std.num.parse_f64(s)
+    let parsed = morph_decimal(s)
     let .Some(n) = parsed else { return .None }
     if n.is_finite() { .Some(n) } else { .None }
 }

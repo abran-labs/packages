@@ -202,7 +202,7 @@ priv fn trend_figure(text: str) -> f64 {
         let b = text.byte(i)
         if tokens_digit(b) || b == '.' || b == '-' { digits.push_byte(b) }
     }
-    std.num.parse_f64_bytes(digits.view_of()) ?? std.f64.NAN
+    morph_decimal(digits.view_of()) ?? std.f64.NAN
 }
 
 priv fn trend_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion {

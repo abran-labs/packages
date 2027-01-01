@@ -44,7 +44,7 @@ priv fn countup_figure(text: str) -> Option<CountupFigure> {
             if dot { decimals += 1 }
         } else { return .None }
     }
-    let n = std.num.parse_f64(core.clone().replace(",", "")) ?? std.f64.NAN
+    let n = morph_decimal(core.clone().replace(",", "")) ?? std.f64.NAN
     if !std.f64.is_finite(n) { return .None }
     let before = text[0..start]
     .Some(CountupFigure {
@@ -100,7 +100,7 @@ priv fn mask_figure(text: str) -> f64 {
         at += 2
         while at < text.len() && first_digit(text.byte(at)) { at += 1 }
     }
-    std.num.parse_f64(text[start..at].clone().replace(",", "")) ?? std.f64.NAN
+    morph_decimal(text[start..at].clone().replace(",", "")) ?? std.f64.NAN
 }
 
 priv fn mask(args: [str]) -> Plugin {
@@ -266,7 +266,7 @@ priv fn odometer_value(text: str) -> f64 {
         }
         if first_digit(b) || b == 46 { number.push(text[at..at + 1]) }
     }
-    let n = std.num.parse_f64(number) ?? 0.0
+    let n = morph_decimal(number) ?? 0.0
     if first_negative(text[0..start]) { -n } else { n }
 }
 

@@ -46,7 +46,7 @@ priv fn options_plugin(line: str) -> Vec<str> {
 
 priv fn options_number(parts: [str], i: u64, fallback: f64) -> f64 {
     if i >= parts.len() { return fallback }
-    std.num.parse_f64(parts[i]) ?? fallback
+    morph_decimal(parts[i]) ?? fallback
 }
 
 pub fn Options.parse(source: str) -> Options {
@@ -56,7 +56,7 @@ pub fn Options.parse(source: str) -> Options {
         if at == line.len() { continue }
         let value = line[at + 1..line.len()]
         match line[0..at] {
-            "duration" => { out.duration = std.num.parse_f64(value) ?? 400.0 }
+            "duration" => { out.duration = morph_decimal(value) ?? 400.0 }
             "ease" => {
                 out.ease = value.clone()
                 out.own_ease = true
