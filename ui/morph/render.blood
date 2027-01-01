@@ -389,7 +389,9 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
         4 => { render_before(mut u, plugins, mut w) }
         5 => { render_reconcile(mut u, plugins, mut w) }
         6 => {
-            w.current = box_measure(root, u.boxes, box_nodes(u.boxes, false), u.axes)
+            if w.lingers <= 0.0 && !w.anchors.is_empty() {
+                w.current = box_measure(root, u.boxes, render_anchors(u.boxes, w.anchors), u.axes)
+            }
             if !w.lingering.is_empty() {
                 w.linger_now = box_measure(root, u.boxes, w.lingering, u.axes)
             }
@@ -435,6 +437,20 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
         _ => { return false }
     }
     true
+}
+
+priv fn render_anchors(boxes: [BoxNode], anchors: [Option<str>]) -> Vec<u32> {
+    let nodes: Vec<u32> = []
+    for b in boxes {
+        if b.exiting || b.segment.string == "\n" { continue }
+        for anchor in anchors {
+            if anchor is .Some(id) && id == b.segment.id {
+                nodes.push(b.node)
+                break
+            }
+        }
+    }
+    nodes
 }
 
 priv fn render_before(mut u: EngineUnit, plugins: [Plugin], mut w: RenderWork) needs { Dom } {

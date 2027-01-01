@@ -241,6 +241,7 @@ pub struct BoxMeasure {
 }
 
 pub fn box_measure(root: u32, boxes: [BoxNode], nodes: [u32], axes: Axes) -> Vec<BoxMeasure> needs { Dom } {
+    if nodes.is_empty() { return [] }
     let raw = Vec.filled<f64>(4 + nodes.len() * 7, 0.0)
     Dom.measure(root, nodes, mut raw)
     let base = box_rect(raw, 0)
