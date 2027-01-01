@@ -52,6 +52,15 @@ Give every page the same header, stylesheets and scripts, so links switch pages 
 
 [`gallery`](gallery) is a full site with every part in use.
 
+## Logo and name
+
+Give the header a `brand` to show your logo and name in the left corner. It links to your home page, or to `href`.
+
+```blood
+brand: .Some(abran.ui.Brand { name: "Arisuna", logo: web.Html.trusted("<svg ...>") })  // an SVG, in the text colour
+brand: .Some(abran.ui.Brand { name: "Arisuna", image: "/logo.png" })                   // any picture
+```
+
 ## Themes
 
 `nova`, `apex`, `void`, `nebula`, `solstice`, `aurora`, `lunar` and `blood`. Give one to `page` and `stars`, or set `data-ui-theme` on any element for just that part of the page. Use the `--ui-*` colours in your own CSS, and it follows the theme.

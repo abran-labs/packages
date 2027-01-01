@@ -1050,10 +1050,15 @@ dialog.ui-sheet:not([open])::backdrop {
   pointer-events: auto;
 }
 
-.ui-header__brand svg {
+.ui-header__brand :is(svg, img) {
   display: block;
   width: auto;
   height: 22px;
+}
+
+/* Square until it has loaded, so the name doesn't move. */
+.ui-header__brand img {
+  aspect-ratio: auto 1;
 }
 
 .ui-header__brand:focus-visible {
