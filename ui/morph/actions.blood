@@ -1,0 +1,372 @@
+namespace abran.ui.morph
+
+pub fn action_play(node: u32, play: Play, carry_pose: bool, delta: Point, easing_args: [f64] = []) -> u32 needs { Dom } {
+    if node == 0 || play.frames.is_empty() { return 0 }
+    let raw: str = ""
+    let args: Vec<f64> = []
+    for i in 0..play.frames.len() {
+        let frame = play.frames[i]
+        if i > 0 { raw.push("\x1e") }
+        for j in 0..frame.props.len() {
+            if j > 0 { raw.push("\x1f") }
+            raw.push(frame.props[j].0)
+            raw.push("=")
+            raw.push(frame.props[j].1.text)
+            for n in frame.props[j].1.args { args.push(n) }
+        }
+        if frame.offset is .Some(at) {
+            if !frame.props.is_empty() { raw.push("\x1f") }
+            raw.push("offset=@")
+            args.push(at)
+        }
+        if frame.easing != "" {
+            if !frame.props.is_empty() || frame.offset.is_some() { raw.push("\x1f") }
+            raw.push("easing=")
+            raw.push(frame.easing)
+        }
+    }
+    for n in easing_args { args.push(n) }
+    let fill: f64 = match play.fill {
+        .None => 0.0,
+        .Backwards => 1.0,
+        .Forwards => 2.0,
+        .Both => 3.0,
+    }
+    let timing: Vec<f64> = [play.duration, play.delay, fill, if play.add { 1.0 } else { 0.0 }]
+    if play.carry && carry_pose {
+        Dom.animate_from(node, std.bytes.of_str(raw), args, std.bytes.of_str(play.easing), timing, delta.x, delta.y)
+    } else {
+        Dom.animate(node, std.bytes.of_str(raw), args, std.bytes.of_str(play.easing), timing)
+    }
+}
+
+pub struct ActionGroup {
+    pub id: u32
+    pub jobs: u32 = 0
+    pub moving: u32 = 0
+    pub leave: u32 = 0
+    pub wait: bool = false
+}
+
+pub struct ActionScramble {
+    pub node: u32
+    pub text: str
+    pub glyphs: str
+    pub rate: f64
+    pub from: f64
+    pub until: f64
+    pub then: Option<str>
+    pub began: f64
+    pub last: f64 = -1e30
+}
+
+pub struct ActionBeats {
+    pub beats: Vec<Beat>
+    pub index: u64 = 0
+    pub node: u32
+    pub carry_pose: bool
+    pub delta: Point
+}
+
+pub enum ActionWake {
+    Settle
+    Container
+    CloseUp
+    Tween(Step, bool)
+    OwnLeave(u32)
+    Play { animation: u32, remove: u32, ghost: u32, hurry: f64 }
+    Text(u32, str)
+    Beats(ActionBeats, u32)
+    Scramble(ActionScramble)
+}
+
+pub struct ActionJob {
+    pub token: u32
+    pub group: u32
+    pub wake: ActionWake
+}
+
+@overflow(wrap)
+pub fn action_id(mut id: u32) -> u32 {
+    id += 1
+    if id == 0 { id = 1 }
+    id
+}
+
+pub fn EngineUnit.job(mut u: EngineUnit, mut id: u32, group: u32, move wake: ActionWake) -> u32 {
+    let token = action_id(mut id)
+    u.jobs.push(ActionJob { token, group, wake: move wake })
+    if group != 0 {
+        for i in 0..u.groups.len() {
+            if u.groups[i].id == group {
+                u.groups[i].jobs += 1
+                break
+            }
+        }
+    }
+    token
+}
+
+pub fn EngineUnit.take_job(mut u: EngineUnit, token: u32) -> Option<ActionJob> {
+    for i in 0..u.jobs.len() {
+        if u.jobs[i].token == token { return u.jobs.try_remove(i) }
+    }
+    .None
+}
+
+pub fn EngineUnit.leave(mut u: EngineUnit, node: u32, force: bool = false) needs { Dom } {
+    if box_index(u.boxes, node) is .Some(k) {
+        if u.boxes[k].lingering && !force {
+            u.boxes[k].spent = true
+        } else if u.boxes.try_remove(k) is .Some(b) { b.remove() }
+    }
+}
+
+priv fn action_target(root: u32, b: BoxNode, target: Target) -> u32 {
+    match target {
+        .Root => root,
+        .Box => b.node,
+        .Mover => b.mover,
+    }
+}
+
+priv fn action_text(mut u: EngineUnit, node: u32, text: str) needs { Dom } {
+    for i in 0..u.boxes.len() {
+        if u.boxes[i].node == node || u.boxes[i].mover == node {
+            if u.boxes[i].node == node && u.boxes[i].mover != node {
+                Dom.remove(u.boxes[i].mover)
+                box_no_attr(node, "ui-morph-slot")
+                u.boxes[i].mover = node
+            }
+            u.boxes[i].ink = text.clone()
+            box_text(node, text)
+            return
+        }
+    }
+    if node == u.root { box_text(node, text) }
+}
+
+pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, motion: Motion, moving: bool, leave: bool, carry_box: bool, shift: bool) needs { Dom } {
+    let group = action_id(mut id)
+    let mark = motion.wait == .Acts && moving
+    u.groups.push(ActionGroup {
+        id: group,
+        moving: if mark { b.node } else { 0 },
+        leave: if leave && motion.wait == .Acts { b.node } else { 0 },
+        wait: motion.wait == .Acts,
+    })
+    let prev: u32 = 0
+    for act in motion.acts {
+        match act {
+            .Play(play) => {
+                let node = action_target(u.root, b, play.target)
+                let pose = node != b.node || carry_box
+                let delta = if shift && node == b.node { ctx.delta } else { Point {} }
+                let a = action_play(node, play, pose, delta)
+                if a != 0 {
+                    let remove = if play.removes { b.node } else { 0 }
+                    prev = u.job(mut id, group, .Play { animation: a, remove, ghost: 0, hurry: 0.0 })
+                    Dom.settled([a], prev)
+                }
+            }
+            .Cancel(target) => { Dom.cancel_all(action_target(u.root, b, target)) }
+            .Style(target, name, css) => { box_style(action_target(u.root, b, target), name, css.text, css.args) }
+            .Text(target, text) => { action_text(mut u, action_target(u.root, b, target), text) }
+            .Ghost(styles, play) => {
+                let ghost = Dom.copy(b.node)
+                for (name, css) in styles { box_style(ghost, name, css.text, css.args) }
+                let a = action_play(ghost, play, false, Point {})
+                if a != 0 {
+                    prev = u.job(mut id, group, .Play { animation: a, remove: 0, ghost, hurry: 0.0 })
+                    Dom.settled([a], prev)
+                } else { Dom.remove(ghost) }
+            }
+            .Beats(target, beats) => {
+                let node = action_target(u.root, b, target)
+                action_beat(mut u, mut id, group, ActionBeats {
+                    beats: beats.clone(), node, carry_pose: node != b.node || carry_box,
+                    delta: if shift && node == b.node { ctx.delta } else { Point {} },
+                })
+            }
+            .Texts(target, texts) => {
+                let node = action_target(u.root, b, target)
+                for (at, text) in texts {
+                    if at <= 0.0 { action_text(mut u, node, text) }
+                    else {
+                        let token = u.job(mut id, group, .Text(node, text.clone()))
+                        Dom.after(at, token)
+                    }
+                }
+            }
+            .Scramble { target, text, glyphs, rate, from, until, then } => {
+                let token = u.job(mut id, group, .Scramble(ActionScramble {
+                    node: action_target(u.root, b, target),
+                    text: text.clone(), glyphs: glyphs.clone(), rate, from, until, then: then.clone(), began: Dom.now(),
+                }))
+                Dom.frame(token)
+            }
+            .Hurry(times) => {
+                for i in 0..u.jobs.len() {
+                    if u.jobs[i].token == prev {
+                        if u.jobs[i].wake is .Play { animation, remove, ghost, .. } {
+                            u.jobs[i].wake = .Play { animation, remove, ghost, hurry: times }
+                        }
+                        break
+                    }
+                }
+            }
+        }
+    }
+    if leave && motion.wait == .Own {
+        let token = u.job(mut id, 0, .OwnLeave(b.node))
+        u.unwaited.push((b.node, token))
+    }
+    let at = u.groups.len() - 1
+    if u.groups[at].jobs == 0 {
+        let _ = u.groups.try_remove(at)
+        if leave && motion.wait == .Acts {
+            // An empty animation array still settles asynchronously.
+            let token = u.job(mut id, 0, .OwnLeave(b.node))
+            Dom.after(0.0, token)
+        }
+    } else if mark {
+        if box_index(u.boxes, b.node) is .Some(k) {
+            u.boxes[k].moving = group
+            box_attr(b.node, "ui-morph-moving")
+        }
+    }
+}
+
+priv fn action_beat(mut u: EngineUnit, mut id: u32, group: u32, move steps: ActionBeats) needs { Dom } {
+    while steps.index < steps.beats.len() {
+        let beat = steps.beats[steps.index]
+        if beat.text is .Some(s) { action_text(mut u, steps.node, s) }
+        if beat.play is .Some(p) {
+            let a = action_play(steps.node, p, steps.carry_pose, steps.delta)
+            if a != 0 {
+                let token = u.job(mut id, group, .Beats(move steps, a))
+                Dom.settled([a], token)
+                return
+            }
+        }
+        if beat.then is .Some(s) { action_text(mut u, steps.node, s) }
+        steps.index += 1
+    }
+}
+
+priv fn action_done(mut u: EngineUnit, group: u32) needs { Dom } {
+    if group == 0 { return }
+    for i in 0..u.groups.len() {
+        if u.groups[i].id != group { continue }
+        u.groups[i].jobs -= 1
+        if u.groups[i].jobs == 0 {
+            if u.groups.try_remove(i) is .Some(g) {
+                if box_index(u.boxes, g.moving) is .Some(k) {
+                    if u.boxes[k].moving == group {
+                        u.boxes[k].moving = 0
+                        box_no_attr(g.moving, "ui-morph-moving")
+                    }
+                }
+                if g.leave != 0 { u.leave(g.leave) }
+            }
+        }
+        return
+    }
+}
+
+pub fn EngineUnit.abort_actions(mut u: EngineUnit, all: bool) needs { Dom } {
+    for i in 0..u.groups.len() { u.groups[i].wait = false }
+    let i: u64 = 0
+    while i < u.jobs.len() {
+        let job = u.jobs[i]
+        let remove = all
+        match job.wake {
+            .Play { animation, ghost, hurry, .. } => {
+                if ghost != 0 { Dom.remove(ghost) }
+                if ghost != 0 || all {
+                    Dom.cancel(animation)
+                    Dom.release(animation)
+                    remove = true
+                } else if hurry > 0.0 {
+                    Dom.rate(animation, hurry)
+                }
+            }
+            .Beats(_, a) => {
+                Dom.cancel(a)
+                Dom.release(a)
+                remove = true
+            }
+            .Scramble(_) | .Text(_, _) | .CloseUp | .Settle => { remove = true }
+            _ => {}
+        }
+        if remove {
+            Dom.forget(job.token)
+            let group = job.group
+            let _ = u.jobs.try_remove(i)
+            if !all { action_done(mut u, group) }
+        } else { i += 1 }
+    }
+    if all { u.groups.clear() }
+}
+
+pub fn EngineUnit.action_wake(mut u: EngineUnit, mut id: u32, mut dice: Dice, move job: ActionJob, now: f64) needs { Dom } {
+    let group = job.group
+    match move job.wake {
+        .OwnLeave(node) => { u.leave(node) }
+        .Play { animation, remove, ghost, .. } => {
+            if remove != 0 && !Dom.current(animation).is_nan() { u.leave(remove, true) }
+            if ghost != 0 { Dom.remove(ghost) }
+            Dom.release(animation)
+        }
+        .Text(node, s) => { action_text(mut u, node, s) }
+        .Beats(steps, a) => {
+            let beat = steps.beats[steps.index]
+            if beat.then is .Some(s) { action_text(mut u, steps.node, s) }
+            if beat.cancel { Dom.cancel(a) }
+            Dom.release(a)
+            steps.index += 1
+            action_beat(mut u, mut id, group, move steps)
+        }
+        .Scramble(s) => {
+            let elapsed = now - s.began
+            if elapsed >= s.until {
+                if s.then is .Some(text) { action_text(mut u, s.node, text) }
+            } else {
+                if elapsed >= s.from && now - s.last >= s.rate {
+                    action_text(mut u, s.node, action_random(s.text, s.glyphs, mut dice))
+                    s.last = now
+                }
+                let token = u.job(mut id, group, .Scramble(move s))
+                Dom.frame(token)
+            }
+        }
+        _ => {}
+    }
+    action_done(mut u, group)
+}
+
+priv fn action_random(text: str, glyphs: str, mut dice: Dice) -> str {
+    if glyphs == "" { return text.clone() }
+    let bag: Vec<(u64, u64)> = []
+    let i: u64 = 0
+    while i < glyphs.len() {
+        let n = std.text.decode_char(glyphs, i).len
+        bag.push((i, i + n))
+        i += n
+    }
+    let out: str = ""
+    let at: u64 = 0
+    while at < text.len() {
+        let d = std.text.decode_char(text, at)
+        let c: u32 = d.c
+        if c == 32 || (c >= 9 && c <= 13) || c == 160 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
+            c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff {
+            out.push(text[at..at + d.len])
+        } else {
+            let (start, end) = bag[(dice.roll() * bag.len().to_f64()).to_u64()]
+            out.push(glyphs[start..end])
+        }
+        at += d.len
+    }
+    out
+}
