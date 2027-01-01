@@ -1,7 +1,8 @@
 namespace abran.ui
 
 pub struct Footer {
-    pub copyright: str
+    /// Shown as "© 2027 AbranLabs", always with the current year.
+    pub owner: str
     pub note: str = ""
     /// Makes the note a link.
     pub note_href: str = ""
@@ -10,6 +11,9 @@ pub struct Footer {
     pub socials: Vec<Social> = []
 }
 
+/// The browser fills it in while it reads the page, so a page built last year is right too.
+priv const YEAR: str = r#"<span class="ui-footer__year"><script>document.currentScript.replaceWith(new Date().getFullYear())</script></span>"#
+
 pub struct Social { pub icon: Icon, pub label: str, pub href: str }
 
 pub fn footer<M: std.Storable>(mut v: web.View<M>, f: Footer) {
@@ -17,7 +21,11 @@ pub fn footer<M: std.Storable>(mut v: web.View<M>, f: Footer) {
         v.void_tag("div", "ui-footer__rule")
         v.div(class: "ui-footer__grid") { v =>
             v.div(class: "ui-footer__text") { v =>
-                v.p { v => v.text(f.copyright) }
+                v.p { v =>
+                    v.text("© ")
+                    v.html(web.Html.trusted(YEAR))
+                    v.text(" ${f.owner}")
+                }
                 if !f.note.is_empty() {
                     v.p { v =>
                         if f.note_href.is_empty() { v.text(f.note) } else { v.link(f.note_href) { v => v.text(f.note) } }

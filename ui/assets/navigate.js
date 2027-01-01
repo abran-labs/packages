@@ -86,6 +86,8 @@ function start() {
     for (let i = islands.length - 1; i >= 0; i--) {
       if (old.some((n) => n.contains(islands[i].root))) islands.splice(i, 1)[0].unmount();
     }
+    // The script that does this in `footer` only runs when a page loads the usual way.
+    for (const el of doc.querySelectorAll(".ui-footer__year")) el.textContent = new Date().getFullYear();
     header.after(...after(next));
     for (const n of old) n.remove();
 

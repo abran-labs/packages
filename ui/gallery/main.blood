@@ -16,7 +16,7 @@ priv fn socials() -> Vec<abran.ui.Social> {
 
 priv fn footer_content() -> abran.ui.Footer {
     abran.ui.Footer {
-        copyright: "© 2026 AbranLabs",
+        owner: "AbranLabs",
         note: "MIT licensed",
         note_href: "https://opensource.org/license/mit",
         links: [abran.ui.Link.new("Blood", "https://blood-lang.org")],

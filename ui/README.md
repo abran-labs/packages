@@ -28,7 +28,7 @@ site.add_html("/", abran.ui.page(web.Head { title: "Home", ..assets.head() }, .B
     abran.ui.stars(mut v, .Blood, wasm)
     abran.ui.header(mut v, header)
     v.main { v => v.h1(class: "ui-wordmark") { v => v.text("Home") } }
-    abran.ui.footer(mut v, abran.ui.Footer { copyright: "© 2026 AbranLabs" })
+    abran.ui.footer(mut v, abran.ui.Footer { owner: "AbranLabs" })
 })
 ```
 

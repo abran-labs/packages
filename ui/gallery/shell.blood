@@ -49,11 +49,11 @@ priv fn shell(path: str, wasm: str, mut v: web.View<()>) {
     v.section(class: "g-section") { v =>
         v.h2 { v => v.text("Footers") }
         abran.ui.footer(mut v, abran.ui.Footer {
-            copyright: "© 2026 AbranLabs",
+            owner: "AbranLabs",
             note: "All rights reserved",
             links: [abran.ui.Link.new("Status", "#status"), abran.ui.Link.new("Terms", "#terms"), abran.ui.Link.new("Privacy", "#privacy")],
             socials: socials(),
         })
-        abran.ui.footer(mut v, abran.ui.Footer { copyright: "© 2026 LinkStartExpress", note: "All rights reserved" })
+        abran.ui.footer(mut v, abran.ui.Footer { owner: "LinkStartExpress", note: "All rights reserved" })
     }
 }
