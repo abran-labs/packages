@@ -61,12 +61,11 @@ priv struct EngineMailbox {
     pub pending: Vec<EngineCommand> = []
 }
 
-@export("morph_start")
-pub fn morph_start(seed: u32) -> u64 {
+pub fn engine_start(seed: u32) -> u64 {
     std.hot.box_new(EngineMailbox { engine: .Some(Engine { dice: Dice { seed }, ids: Ids.new() }) })
 }
 
-priv fn engine_submit(h: u64, move command: EngineCommand) needs { Dom } {
+priv fn engine_submit(h: u64, move command: EngineCommand, lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } {
     let cmd = Option<EngineCommand>.Some(move command)
     let available = std.hot.try_with_box_mut<EngineMailbox, Option<Engine>>(h) { mut mail =>
         if std.mem.replace(mut cmd, .None) is .Some(c) { mail.pending.push(move c) }
@@ -82,7 +81,7 @@ priv fn engine_submit(h: u64, move command: EngineCommand) needs { Dom } {
         if commands.is_empty() { return }
         if std.mem.replace(mut active, .None) is .Some(e) {
             for next in commands {
-                engine_command(mut e, next)
+                engine_command(mut e, next, lookup)
             }
             active = .Some(move e)
         }
@@ -90,33 +89,27 @@ priv fn engine_submit(h: u64, move command: EngineCommand) needs { Dom } {
 }
 
 /// A root appeared. The first value is already in its markup.
-@export("morph_open")
-pub fn morph_open(h: u64, root: u32, options: [u8], text: [u8]) needs { Dom } {
-    engine_submit(h, .Open(root, std.text.from_utf8_slice(options) ?? "", std.text.from_utf8_slice(text) ?? ""))
+pub fn engine_open(h: u64, root: u32, options: [u8], text: [u8], lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } {
+    engine_submit(h, .Open(root, std.text.from_utf8_slice(options) ?? "", std.text.from_utf8_slice(text) ?? ""), lookup)
 }
 
-@export("morph_configure")
-pub fn morph_configure(h: u64, root: u32, options: [u8]) needs { Dom } {
-    engine_submit(h, .Configure(root, std.text.from_utf8_slice(options) ?? ""))
+pub fn engine_configure(h: u64, root: u32, options: [u8], lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } {
+    engine_submit(h, .Configure(root, std.text.from_utf8_slice(options) ?? ""), lookup)
 }
 
 /// Queues a new value. `cursor` is the caret in UTF-16 units, or -1.
-@export("morph_update")
-pub fn morph_update(h: u64, root: u32, text: [u8], cursor: i32) needs { Dom } {
-    engine_submit(h, .Update(root, std.text.from_utf8_slice(text) ?? "", cursor))
+pub fn engine_update(h: u64, root: u32, text: [u8], cursor: i32, lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } {
+    engine_submit(h, .Update(root, std.text.from_utf8_slice(text) ?? "", cursor), lookup)
 }
 
 /// Runs every queued update phase by phase.
-@export("morph_flush")
-pub fn morph_flush(h: u64) needs { Dom } { engine_submit(h, .Flush) }
+pub fn engine_run(h: u64, lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } { engine_submit(h, .Flush, lookup) }
 
-@export("morph_wake")
-pub fn morph_wake(h: u64, token: u32, now: f64) needs { Dom } {
-    engine_submit(h, .Wake(token, now))
+pub fn engine_wake(h: u64, token: u32, now: f64, lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } {
+    engine_submit(h, .Wake(token, now), lookup)
 }
 
-@export("morph_close")
-pub fn morph_close(h: u64, root: u32) needs { Dom } { engine_submit(h, .Close(root)) }
+pub fn engine_close(h: u64, root: u32, lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } { engine_submit(h, .Close(root), lookup) }
 
 priv fn engine_index(units: [EngineUnit], root: u32) -> Option<u64> {
     for i in 0..units.len() {
@@ -130,12 +123,12 @@ priv fn engine_queue(mut e: Engine, i: u64, move update: EngineUpdate) {
     e.units[i].pending = .Some(move update)
 }
 
-priv fn engine_command(mut e: Engine, cmd: EngineCommand) needs { Dom } {
+priv fn engine_command(mut e: Engine, cmd: EngineCommand, lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } {
     match cmd {
         .Open(root, source, value) => {
             if engine_index(e.units, root).is_some() { return }
             let options = Options.parse(source)
-            let plugins = options.plugins()
+            let plugins = options.plugins_with(lookup)
             options.resolve(plugins)
             let ink = engine_ink(plugins)
             e.units.push(EngineUnit { root, options: move options, ink })
@@ -147,13 +140,13 @@ priv fn engine_command(mut e: Engine, cmd: EngineCommand) needs { Dom } {
             if options.plugin_key != e.units[i].options.plugin_key {
                 let old = e.units[i].pending.clone() ?? EngineUpdate { value: e.units[i].data.clone() }
                 e.units[i].destroy()
-                let plugins = options.plugins()
+                let plugins = options.plugins_with(lookup)
                 options.resolve(plugins)
                 let ink = engine_ink(plugins)
                 e.units[i] = EngineUnit { root, options: move options, ink }
                 engine_queue(mut e, i, move old)
             } else {
-                options.resolve(options.plugins())
+                options.resolve(options.plugins_with(lookup))
                 e.units[i].options = options
                 if e.units[i].setup { e.units[i].flags() }
             }
@@ -165,13 +158,13 @@ priv fn engine_command(mut e: Engine, cmd: EngineCommand) needs { Dom } {
                 })
             }
         }
-        .Flush => { engine_flush(mut e) }
+        .Flush => { engine_flush(mut e, lookup) }
         .Wake(token, now) => {
             for i in 0..e.units.len() {
                 if e.units[i].take_job(token) is .Some(job) {
-                    if e.units[i].wake(mut e.token, mut e.dice, move job, now) is .Some(next) {
+                    if e.units[i].wake(mut e.token, mut e.dice, move job, now, lookup) is .Some(next) {
                         engine_queue(mut e, i, move next)
-                        engine_flush(mut e)
+                        engine_flush(mut e, lookup)
                     }
                     break
                 }
@@ -185,7 +178,7 @@ priv fn engine_command(mut e: Engine, cmd: EngineCommand) needs { Dom } {
     }
 }
 
-priv fn engine_flush(mut e: Engine) needs { Dom } {
+priv fn engine_flush(mut e: Engine, lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } {
     while !e.queue.is_empty() {
         let roots = std.mem.replace(mut e.queue, [])
         let live: Vec<(u64, Vec<Plugin>, bool)> = []
@@ -193,7 +186,7 @@ priv fn engine_flush(mut e: Engine) needs { Dom } {
             if engine_index(e.units, root) is .Some(i) {
                 let pending = std.mem.replace(mut e.units[i].pending, .None)
                 if pending is .Some(update) {
-                    let plugins = e.units[i].options.plugins()
+                    let plugins = e.units[i].options.plugins_with(lookup)
                     if e.units[i].begin(plugins, update) { live.push((i, move plugins, true)) }
                 }
             }
@@ -373,7 +366,7 @@ pub fn EngineUnit.settle(mut u: EngineUnit, mut id: u32) needs { Dom } {
     Dom.after(u.options.duration, token)
 }
 
-priv fn EngineUnit.check_settle(mut u: EngineUnit, mut id: u32) needs { Dom } {
+priv fn EngineUnit.check_settle(mut u: EngineUnit, mut id: u32, lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } {
     if !u.setup { return }
     for g in u.groups {
         if g.wait { u.waiting = true; return }
@@ -386,14 +379,14 @@ priv fn EngineUnit.check_settle(mut u: EngineUnit, mut id: u32) needs { Dom } {
     if Dom.idle(u.root, true, token) { return }
     if u.container.is_some() { Dom.frame(token); return }
     let _ = u.take_job(token)
-    if !engine_boxed(u.options.plugins(), u.shown) { u.rest_text(u.shown.clone()) }
+    if !engine_boxed(u.options.plugins_with(lookup), u.shown) { u.rest_text(u.shown.clone()) }
     if u.morphing && !u.tweening {
         u.morphing = false
         Dom.event(u.root, 1)
     }
 }
 
-priv fn EngineUnit.wake(mut u: EngineUnit, mut id: u32, mut dice: Dice, move job: ActionJob, now: f64) -> Option<EngineUpdate> needs { Dom } {
+priv fn EngineUnit.wake(mut u: EngineUnit, mut id: u32, mut dice: Dice, move job: ActionJob, now: f64, lookup: fn(str, [str]) -> Option<Plugin>) -> Option<EngineUpdate> needs { Dom } {
     match job.wake {
         .Tween(text, last) => {
             if u.pending.is_none() {
@@ -401,11 +394,11 @@ priv fn EngineUnit.wake(mut u: EngineUnit, mut id: u32, mut dice: Dice, move job
                 return .Some(EngineUpdate { value: text.clone(), frame: true })
             }
         }
-        .Settle => { u.check_settle(mut id) }
+        .Settle => { u.check_settle(mut id, lookup) }
         .Container => { u.clear_container() }
         .CloseUp => { u.close_up(mut id) }
         _ => { u.action_wake(mut id, mut dice, move job, now) }
     }
-    if u.waiting { u.check_settle(mut id) }
+    if u.waiting { u.check_settle(mut id, lookup) }
     .None
 }

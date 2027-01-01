@@ -40,7 +40,7 @@ jobs:
       - run: blood check
       - run: blood lint
       - run: blood test
-      - name: Compile the text morph engine
+      - name: Compile both text morph engines
         run: blood run abran.ui.generate.main
       - name: Build the UI demo
         run: |

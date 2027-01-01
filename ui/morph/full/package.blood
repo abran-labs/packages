@@ -1,0 +1,7 @@
+/// Browser exports for text morphs that use extra effects.
+Package {
+    name: "abran.ui.morph.full"
+    caps: []
+    deps: [Dep { name: "abran.ui.morph", allow_ffi: true }]
+    ffi: Ffi { symbols: ["morph_*"], common: Link { ld_flags: ["--allow-undefined"] } }
+}

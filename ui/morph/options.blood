@@ -82,14 +82,16 @@ pub fn Options.parse(source: str) -> Options {
     out
 }
 
-pub fn Options.plugins(o: Options) -> Vec<Plugin> {
+pub fn Options.plugins(o: Options) -> Vec<Plugin> { o.plugins_with(plugin) }
+
+pub fn Options.plugins_with(o: Options, lookup: fn(str, [str]) -> Option<Plugin>) -> Vec<Plugin> {
     if o.plugin_key.is_empty() {
         return [classic()]
     }
     let result: Vec<Plugin> = []
     for line in o.plugin_key {
         if line[0] != "" {
-            if plugin(line[0], line[1..line.len()]) is .Some(p) {
+            if lookup(line[0], line[1..line.len()]) is .Some(p) {
                 result.push(move p)
             }
         }
