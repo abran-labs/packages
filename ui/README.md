@@ -7,7 +7,7 @@
 ## Install
 
 ```sh
-blood pkg add github:abran-labs/packages@ui-v0.2.0 --path ui --name abran.ui
+blood pkg add github:abran-labs/packages@ui-v0.2.1 --path ui --name abran.ui
 blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web
 blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web/build --name web.build --caps .Fs --caps .Stdio
 ```

@@ -12,4 +12,4 @@ Set up Abran's packages from https://github.com/abran-labs/packages and read its
 
 | Package | Description | Install |
 | --- | --- | --- |
-| [UI](ui) | Shared look for websites | `blood pkg add github:abran-labs/packages@ui-v0.2.0 --path ui --name abran.ui` |
+| [UI](ui) | Shared look for websites | `blood pkg add github:abran-labs/packages@ui-v0.2.1 --path ui --name abran.ui` |
