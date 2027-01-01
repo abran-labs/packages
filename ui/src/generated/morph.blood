@@ -841,41 +841,109 @@ function installMorph(wasmUrl, css) {
 
 export { browserDom, installMorph };
 "#
-priv const MORPH_CSS: str = r#".ui-morph { display: inline-block; white-space: pre; }
-/* Copied text has the letters once. */
-.ui-morph > .ui-visually-hidden { user-select: none; }
-/* Every letter is a box of its own, so pairs can't move closer together or join. */
-.ui-morph__letters { font-kerning: none; font-variant-ligatures: none; font-variant-numeric: tabular-nums; }
-.ui-morph__letter { display: inline-block; }
-
-/* A hidden copy of the letter gives the box its width, and grows or shrinks with its font size. */
-.ui-morph__letter:not([data-leaving])::before, .ui-morph__letter[data-leaving]::after {
-  content: attr(data-letter); content: attr(data-letter) / "";
-  visibility: hidden; font-size: calc(clamp(0, var(--ui-morph-in, 1), 1) * 1em); line-height: 0;
-}
-
-/* The letter itself takes no room. A new one hangs on its box's right edge and an old one on its left. */
-.ui-morph__letter > span { display: inline-block; width: 0; }
-.ui-morph__letter > span > span {
+priv const MORPH_CSS: str = r#"/* Torph's engine stylesheet, used inside each morph's shadow root. */
+[ui-morph-root] {
   display: inline-block;
-  translate: -100% 0;
-  opacity: clamp(0, var(--ui-morph-in, 1) * 1.6 - 0.6, 1);
-  scale: calc(0.9 + 0.1 * var(--ui-morph-in, 1));
-}
-.ui-morph__letter[data-leaving] > span > span { translate: none; }
-
-/* Digits roll down: the roll goes from 1 to 0 for a new one and from 0 to -1 for an old one. */
-.ui-morph__place { display: inline-grid; }
-.ui-morph__digit {
-  grid-area: 1 / 1;
-  opacity: calc(1 - 1.4 * max(var(--ui-morph-roll, 0), -1 * var(--ui-morph-roll, 0)));
-  translate: 0 calc(var(--ui-morph-roll, 0) * -0.7em);
+  position: relative;
+  vertical-align: top;
+  will-change: width, height;
+  white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ui-morph__letter[data-leaving], .ui-morph__digit[inert] { display: none; }
-  .ui-morph__digit { opacity: 1; translate: none; }
-  .ui-morph__letter::before { font-size: 1em !important; }
-  .ui-morph__letter > span > span { opacity: 1; scale: none; }
+[ui-morph-text] {
+  white-space: pre;
 }
+
+[ui-morph-item]:not(br) {
+  display: inline-block;
+  position: relative;
+  transform: none;
+  opacity: 1;
+}
+
+[ui-morph-root][ui-morph-will-change] {
+  will-change: transform, width, height;
+}
+
+/* Screen readers get the whole value. Selection gets only the visible copy. */
+[ui-morph-sr] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: pre;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+[ui-morph-slot] > span {
+  display: inline-block;
+}
+
+/* Grow the mask to the ink and fade band without changing the baseline. */
+[ui-morph-slot] {
+  --ui-morph-top: 0px;
+  --ui-morph-bottom: 0px;
+  padding-block: var(--ui-morph-top) var(--ui-morph-bottom);
+  margin-block: calc(-1 * var(--ui-morph-top)) calc(-1 * var(--ui-morph-bottom));
+  clip-path: inset(1px -100vw);
+}
+
+@supports (height: 1lh) {
+  [ui-morph-slot] {
+    --ui-morph-top: max(
+      0px,
+      var(--ui-morph-fade, 0.15em) + var(--ui-morph-ink-top, 0.6em) - 0.5lh
+    );
+    --ui-morph-bottom: max(
+      0px,
+      var(--ui-morph-fade, 0.15em) + var(--ui-morph-ink-bottom, 0.6em) - 0.5lh
+    );
+  }
+}
+
+@supports (height: 1lh) and (width: round(up, 1.5px, 1px)) {
+  [ui-morph-slot] {
+    padding-block: round(up, var(--ui-morph-top), 1px)
+      round(up, var(--ui-morph-bottom), 1px);
+    margin-block: calc(-1 * round(up, var(--ui-morph-top), 1px))
+      calc(-1 * round(up, var(--ui-morph-bottom), 1px));
+  }
+}
+
+/* Only composite the fade while the slot moves, leaving settled text sharp. */
+@supports (mask-clip: no-clip) or (-webkit-mask-clip: no-clip) {
+  [ui-morph-slot][ui-morph-moving] {
+    --ui-morph-mask: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--ui-morph-fade, 0.15em),
+      #000 calc(100% - var(--ui-morph-fade, 0.15em)),
+      transparent
+    );
+    -webkit-mask-image: var(--ui-morph-mask);
+    mask-image: var(--ui-morph-mask);
+    -webkit-mask-repeat: repeat-x;
+    mask-repeat: repeat-x;
+    -webkit-mask-clip: no-clip;
+    mask-clip: no-clip;
+  }
+}
+
+[ui-morph-root][ui-morph-debug] {
+  outline: 2px solid magenta;
+  [ui-morph-item] {
+    outline: 2px solid cyan;
+    outline-offset: -4px;
+  }
+}
+
+[ui-morph-kind^="wheel-"] { clip-path: inset(0 -100vw); }
+[ui-morph-kind^="wheel-"] > span { display: inline-block; vertical-align: top; height: 1lh; white-space: pre; }
+[ui-morph-kind="face"] { white-space: pre; backface-visibility: hidden; }
+[ui-morph-kind="row"] { white-space: pre; }
 "#
