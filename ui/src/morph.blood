@@ -122,8 +122,8 @@ pub fn MorphPlugin.redline(linger: f64 = 1.5, removed: str = "#ff6b6b", added: s
 pub fn MorphPlugin.reveal(stagger: f64 = 0.08) -> MorphPlugin { morph_plugin("reveal", ["$stagger"]) }
 pub fn MorphPlugin.ripple(spread: f64 = 0.06) -> MorphPlugin { morph_plugin("ripple", ["$spread"]) }
 pub fn MorphPlugin.roll(direction: MorphDirection = .Up) -> MorphPlugin { morph_plugin("roll", [morph_direction(direction)]) }
-/// The whole line is its key.
-pub fn MorphPlugin.rows() -> MorphPlugin { morph_plugin("rows") }
+/// Key a line by what precedes its first `separator`, or by the whole line if empty.
+pub fn MorphPlugin.rows(separator: str = "") -> MorphPlugin { morph_plugin("rows", [separator.clone()]) }
 
 pub fn MorphPlugin.scramble(glyphs: str = "abcdefghijklmnopqrstuvwxyz0123456789", rate: f64 = 40.0, stagger: f64 = 0.08) -> MorphPlugin {
     morph_plugin("scramble", [glyphs.clone(), "$rate", "$stagger"])
@@ -176,6 +176,7 @@ pub fn MorphOptions.encode(o: MorphOptions) -> str {
 /// Render plain text that animates when it changes. `cursor` is the optional caret in UTF-16 units.
 pub fn text_morph<M: std.Storable>(mut v: web.View<M>, text: str, options: MorphOptions = MorphOptions {}, cursor: Option<u64> = .None) {
     v.el("ui-morph") { v =>
+        v.attr("style", "white-space: pre-wrap")
         let encoded = options.encode()
         if !encoded.is_empty() { v.attr("data-ui-morph-options", encoded) }
         if options.locale != "en" { v.attr("lang", options.locale) }

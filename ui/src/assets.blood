@@ -9,8 +9,6 @@ pub struct Assets {
     pub canvas: str
     /// Swaps pages without a reload.
     pub navigate: str
-    /// Upgrades text morphs and loads their engine only when used.
-    pub morph: str
 }
 
 /// Hands every file of the package to `put`, which stores it and returns its address:
@@ -26,19 +24,18 @@ pub fn publish(put: (str, move Vec<u8>) -> str) -> Assets {
     css.push("\n\n")
     css.push(STYLES)
     let morph_wasm = put("morph.wasm", std.enc.base64_decode_vec(std.bytes.of_str(MORPH_WASM), .Standard) ?? [])
-    let morph = put("morph.js", std.bytes.of_str("${MORPH_JS}\ninstallMorph(${std.json.encode(morph_wasm)}, ${std.json.encode(MORPH_CSS)});\n"))
+    let morph = put("morph.js", std.bytes.of_str("${MORPH_JS}\nexport const morph = installMorph(${std.json.encode(morph_wasm)}, ${std.json.encode(MORPH_CSS)});\n"))
     Assets {
         styles: put("ui.css", std.bytes.of_str(css)),
         font,
         canvas: put("blood-canvas2d.js", std.bytes.of_str(CANVAS2D_JS)),
-        navigate: put("navigate.js", std.bytes.of_str(NAVIGATE_JS)),
-        morph,
+        navigate: put("navigate.js", std.bytes.of_str("${NAVIGATE_JS}\nloadMorph(${std.json.encode(morph)});\n")),
     }
 }
 
 /// The head every page starts from: `web.Head { title: "Docs", ..assets.head() }`. Pass `false` on a page without `stars`.
 pub fn Assets.head(a: Assets, stars: bool = true) -> web.Head {
-    let more: Vec<web.Head.Tag> = [web.Head.Tag.meta("theme-color", BACKGROUND), web.Head.Tag.script(a.navigate), web.Head.Tag.script(a.morph)]
+    let more: Vec<web.Head.Tag> = [web.Head.Tag.meta("theme-color", BACKGROUND), web.Head.Tag.script(a.navigate)]
     if stars { more.push(web.Head.Tag.script(a.canvas)) }
     web.Head {
         color_scheme: "dark",
