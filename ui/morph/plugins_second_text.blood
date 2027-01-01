@@ -66,7 +66,7 @@ priv fn rows_whole(p: Plugin, value: str, previous: [Segment], mut ids: Ids) -> 
         if s.kind == "row" { was.insert(rows_key(s.string, separator), s.id.clone()) }
         if s.string == "\n" { breaks.push(s.id.clone()) }
     }
-    let lines = value.split("\n")
+    let lines = morph_split_ascii(value, '\n')
     let out = Vec.with_capacity<Segment>(2 * lines.len() - 1)
     for i in 0..lines.len() {
         if i > 0 {

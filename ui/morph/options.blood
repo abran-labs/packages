@@ -51,8 +51,8 @@ priv fn options_number(parts: [str], i: u64, fallback: f64) -> f64 {
 
 pub fn Options.parse(source: str) -> Options {
     let out = Options {}
-    for line in source.split("\n") {
-        let at = line.find("=") ?? line.len()
+    for line in morph_split_ascii(source, '\n') {
+        let at = std.text.find_byte_in(line, 0, line.len(), '=')
         if at == line.len() { continue }
         let value = line[at + 1..line.len()]
         match line[0..at] {
