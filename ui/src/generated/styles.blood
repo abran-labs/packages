@@ -899,15 +899,9 @@ dialog.ui-sheet:not([open])::backdrop {
     background-color 150ms;
 }
 
-.ui-sheet__link:not([data-soon]):hover {
+.ui-sheet__link:hover {
   background: color-mix(in oklab, var(--ui-accent) 60%, transparent);
   color: var(--ui-foreground);
-}
-
-.ui-sheet__link[data-soon] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
 }
 
 .ui-sheet__link[aria-current="page"] {
@@ -1127,7 +1121,7 @@ dialog.ui-sheet:not([open])::backdrop {
   transition: color 200ms;
 }
 
-.ui-nav__item:not([data-soon]):hover {
+.ui-nav__item:hover {
   color: var(--ui-primary-text);
 }
 
@@ -1138,23 +1132,6 @@ dialog.ui-sheet:not([open])::backdrop {
 .ui-nav__item:focus-visible {
   outline: 2px solid var(--ui-ring);
   outline-offset: 2px;
-}
-
-/* A page that isn't there yet. */
-.ui-nav__item[data-soon] {
-  gap: 8px;
-  color: var(--ui-faint-foreground);
-  cursor: default;
-}
-
-.ui-nav__soon {
-  padding: 1px 5px;
-  border: 1px solid var(--ui-border);
-  color: var(--ui-muted-foreground);
-  font: 500 10px/14px var(--ui-font-sans);
-  letter-spacing: 0.02em;
-  text-transform: none;
-  white-space: nowrap;
 }
 
 .ui-nav__label {
@@ -1276,16 +1253,6 @@ dialog.ui-sheet:not([open])::backdrop {
   text-underline-offset: 4px;
 }
 
-/* In the middle of the page on wide windows, above the rest on narrow ones. */
-.ui-footer__center {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  margin: 0;
-  font-size: 14px;
-  line-height: 20px;
-  text-align: center;
-}
-
 /* No links and no socials: the two lines take the ends of one row. */
 .ui-footer__grid:not(:has(> .ui-footer__side)) > .ui-footer__text {
   grid-column: 1 / -1;
@@ -1354,17 +1321,6 @@ dialog.ui-sheet:not([open])::backdrop {
 .ui-footer a:focus-visible {
   outline: 2px solid var(--ui-ring);
   outline-offset: 2px;
-}
-
-@media (min-width: 900px) {
-  .ui-footer__grid:has(> .ui-footer__center) {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  }
-
-  .ui-footer__center {
-    grid-column: 2;
-    align-self: start;
-  }
 }
 
 @media (min-width: 640px) {

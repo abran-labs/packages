@@ -54,7 +54,7 @@ priv fn guest<M: std.Storable>(mut v: web.View<M>, h: Header, id: str) {
     if has_login {
         v.div(class: "ui-desktop-only") { v => login_button(mut v, h.login) }
     }
-    let parts = DrawerProps { links: [link.soon.is_empty() for link in h.links], rows: if has_login { [.Link] } else { [] } }
+    let parts = DrawerProps { links: h.links.len(), rows: if has_login { [.Link] } else { [] } }
     drawer_frame(mut v, "${id}-drawer", "Menu", true, parts, h.wasm, { v =>
         v.class("ui-sheet-trigger")
         v.attr("aria-label", "Open menu")
@@ -76,7 +76,7 @@ priv fn signed_in<M: std.Storable>(mut v: web.View<M>, h: Header, id: str, user:
     v.div(class: "ui-desktop-only") { v =>
         menu(mut v, Menu { id: id.clone(), label: "Account", rows: h.rows.clone(), end: true, user: .Some(user.clone()) }, h.wasm)
     }
-    let parts = DrawerProps { links: [link.soon.is_empty() for link in h.links], rows: [row.kind for row in h.rows] }
+    let parts = DrawerProps { links: h.links.len(), rows: [row.kind for row in h.rows] }
     drawer_frame(mut v, "${id}-drawer", "Account menu for ${user.name}", true, parts, h.wasm, { v =>
         v.class("ui-account-trigger")
         v.attr("aria-label", "Open menu for ${user.name}")

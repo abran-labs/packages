@@ -18,7 +18,7 @@ pub struct Dialog {
 /// `wasm` works as in `drawer`.
 pub fn dialog<M: std.Storable>(mut v: web.View<M>, d: Dialog, wasm: str, trigger: (mut web.View<M>) -> (), body: (mut web.View<M>) -> ()) {
     v.div(class: "ui-dialog-root") { v =>
-        drawer_island(mut v, DrawerProps { links: [], rows: [] }, wasm)
+        drawer_island(mut v, DrawerProps { links: 0, rows: [] }, wasm)
         v.div(class: "ui-dialog-root") { v => trigger(mut v) }
         v.el("dialog", id: d.id, class: "ui-dialog") { v =>
             v.attr("aria-labelledby", "${d.id}-title")

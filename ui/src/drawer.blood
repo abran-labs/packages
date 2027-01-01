@@ -2,11 +2,7 @@ namespace abran.ui
 
 /// What is in a drawer that closes it: each of its links, and some rows below them.
 @derive(Eq, Show, Default, web.Wire)
-pub struct DrawerProps {
-    /// Whether each one leads somewhere already.
-    pub links: Vec<bool>
-    pub rows: Vec<RowKind>
-}
+pub struct DrawerProps { pub links: u64, pub rows: Vec<RowKind> }
 
 @derive(Eq, Show)
 pub struct DrawerState {
@@ -59,9 +55,9 @@ priv fn drawer_client(s: DrawerState, mut v: web.View<DrawerMsg>) {
         v.on(web.POINTER_DOWN) { e => .Some(DrawerMsg.Down(is_beside(e))) }
         v.on(web.KEY_DOWN) { e => if e.key == "Tab" { .Some(DrawerMsg.Tab(e.shift)) } else { .None } }
         v.on(web.CLICK) { e => if is_beside(e) { .Some(DrawerMsg.Beside) } else { .None } }
-        if !s.parts.links.is_empty() || !s.parts.rows.is_empty() {
+        if s.parts.links > 0 || !s.parts.rows.is_empty() {
             v.leaf("div")
-            v.nav { v => for there in s.parts.links { if there { v.el("a") { v => v.on_click(.Close) } } else { v.leaf("span") } } }
+            v.nav { v => for _i in 0..s.parts.links { v.el("a") { v => v.on_click(.Close) } } }
             if !s.parts.rows.is_empty() {
                 v.div { v =>
                     for kind in s.parts.rows {
@@ -124,7 +120,7 @@ pub struct Drawer {
 /// `wasm` is for browsers without `commandfor`, such as Safari before 26.2. Leave it empty in an island
 /// of your own, or that island hears nothing from the drawer's content.
 pub fn drawer<M: std.Storable>(mut v: web.View<M>, d: Drawer, wasm: str, trigger: (mut web.View<M>) -> (), body: (mut web.View<M>) -> ()) {
-    drawer_frame(mut v, d.id, d.title, false, DrawerProps { links: [], rows: [] }, wasm, trigger) { v =>
+    drawer_frame(mut v, d.id, d.title, false, DrawerProps { links: 0, rows: [] }, wasm, trigger) { v =>
         if d.left { v.attr("data-side", "left") }
         drawer_title(mut v, d.title)
         body(mut v)
@@ -180,17 +176,9 @@ pub fn drawer_links<M: std.Storable>(mut v: web.View<M>, links: [Link], path: st
     let active = active_index(links, path)
     v.nav(class: "ui-sheet__list", label: "Primary") { v =>
         for i in 0..links.len() {
-            if !links[i].soon.is_empty() {
-                v.span(class: "ui-sheet__link") { v =>
-                    v.attr("data-soon", "")
-                    v.text(links[i].label)
-                    v.span(class: "ui-nav__soon") { v => v.text(links[i].soon) }
-                }
-            } else {
-                v.link(links[i].href, class: "ui-sheet__link") { v =>
-                    if active == .Some(i) { v.attr("aria-current", "page") }
-                    v.text(links[i].label)
-                }
+            v.link(links[i].href, class: "ui-sheet__link") { v =>
+                if active == .Some(i) { v.attr("aria-current", "page") }
+                v.text(links[i].label)
             }
         }
     }

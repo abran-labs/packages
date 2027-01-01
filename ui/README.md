@@ -7,7 +7,7 @@
 ## Install
 
 ```sh
-blood pkg add github:abran-labs/packages@ui-v0.0.3 --path ui --name abran.ui
+blood pkg add github:abran-labs/packages@ui-v0.0.4 --path ui --name abran.ui
 blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web
 blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web/build --name web.build --caps .Fs --caps .Stdio
 ```
@@ -47,8 +47,6 @@ pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
 blood build site.bw_call -o site.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
 blood run site.main
 ```
-
-For a page that isn't there yet, use `abran.ui.Link.coming("Docs", "In development")`.
 
 Give every page the same header, stylesheets and scripts, so links switch pages without a reload.
 
