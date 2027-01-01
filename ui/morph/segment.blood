@@ -1,0 +1,20 @@
+/// Cuts a value into segments. Torph's segment.ts and lcs.ts.
+namespace abran.ui.morph
+
+pub fn Ids.new() -> Ids { Ids { used: Set.new(), counters: Map.new() } }
+
+/// For a new value: forgets what is used, and goes on counting.
+pub fn Ids.reset(mut ids: Ids) { ids.used = Set.new() }
+
+pub fn Ids.reserve(mut ids: Ids, id: str) { let _ = ids.used.insert(id.clone()) }
+
+/// `base`, or `base~1`, `base~2` and so on when it is taken or in `held`.
+pub fn Ids.take(mut ids: Ids, base: str, held: [str] = []) -> str { ids.reserve(base); base.clone() }
+
+/// Torph's `ctx.id(base)` for the plugin that is cutting. Without a base it is a fresh one.
+pub fn Ids.mint(mut ids: Ids, base: Option<str> = .None) -> str { ids.take(base ?? "") }
+
+/// Pairs of indices, as two lists. Ties go to the earliest match.
+pub fn lcs(a: [str], b: [str]) -> (Vec<u64>, Vec<u64>) { ([], []) }
+
+pub fn segment_text(value: str, plugins: [Plugin], decimal: str, mut ids: Ids) -> Vec<Segment> needs { Text } { [] }

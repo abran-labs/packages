@@ -1,0 +1,4 @@
+namespace abran.ui.morph
+
+/// ripple, roll, rows, scramble, shatter, slot, smoke, squash, stamp, tokens, trend, typewriter, wave, words.
+pub fn second_plugin(name: str, args: [str]) -> Option<Plugin> { .None }

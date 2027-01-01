@@ -1,0 +1,17 @@
+/// Every plugin by name, with its options as text. The classic set is here, the others in `plugins_*.blood`.
+namespace abran.ui.morph
+
+/// `args` are the options in the order of Torph's, all of them given.
+pub fn plugin(name: str, args: [str]) -> Option<Plugin> {
+    if classic_plugin(name, args) is .Some(p) { return .Some(move p) }
+    if first_plugin(name, args) is .Some(p) { return .Some(move p) }
+    second_plugin(name, args)
+}
+
+/// "classic", "fade", "scale", "numbers" and "groups".
+pub fn classic_plugin(name: str, args: [str]) -> Option<Plugin> { .None }
+/// Fade, scale, numbers and groups in one: what a text has when it names no plugins.
+pub fn classic() -> Plugin { Plugin { name: "classic" } }
+
+/// The engine's own slide for a staying box and its fade for an arriving one: Torph's `animateEnterOrPersist`.
+pub fn slide(delta: Point, from: Pose, arriving: bool, duration: f64, ease: str) -> Motion { Motion {} }

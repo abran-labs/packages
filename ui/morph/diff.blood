@@ -1,0 +1,13 @@
+/// Which segments of the old value live on in the new one. Torph's diff.ts.
+namespace abran.ui.morph
+
+pub struct Diff {
+    pub segments: Vec<Segment>
+    /// Old segments to cut into letters first, by ID.
+    pub splits: Vec<(str, Vec<Segment>)>
+}
+
+/// Resets `ids` itself.
+pub fn diff(old: [Segment], value: str, plugins: [Plugin], cursor: Option<u64>, decimal: str, mut ids: Ids) -> Diff needs { Text } {
+    Diff { segments: [], splits: [] }
+}

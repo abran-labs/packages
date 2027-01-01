@@ -1,0 +1,6 @@
+/// The engine of the text morph, a port of Torph. It is built on its own into WebAssembly that `assets/morph.js` loads.
+Package {
+    name: "abran.ui.morph"
+    caps: []
+    ffi: Ffi { symbols: ["dom_*", "morph_*"], common: Link { ld_flags: ["--allow-undefined"] } }
+}

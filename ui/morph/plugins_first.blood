@@ -1,0 +1,4 @@
+namespace abran.ui.morph
+
+/// blur, caseless, countup, dissolve, flap, glitch, inflate, lookalike, mask, neon, odometer, redline, reveal.
+pub fn first_plugin(name: str, args: [str]) -> Option<Plugin> { .None }

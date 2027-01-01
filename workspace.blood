@@ -3,6 +3,7 @@ Workspace {
     members: [
         "ui",
         "ui/generate",
+        "ui/morph",
         "ui/gallery",
     ]
 }

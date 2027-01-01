@@ -1,0 +1,20 @@
+/// Which segments share a box: ligatures, shaped scripts, and what a morph leaves alone. Torph's ligature.ts.
+namespace abran.ui.morph
+
+@derive(Copy, Eq, Show)
+pub struct Shaping { pub font: u32, pub ligatures: bool, pub contextual: bool }
+
+@derive(Eq, Show)
+pub struct Runs { pub before: Vec<(u64, u64)>, pub after: Vec<(u64, u64)> }
+
+@derive(Eq, Show)
+pub struct Joined {
+    pub segments: Vec<Segment>
+    /// What each joined segment is made of, by its ID.
+    pub parts: Vec<(str, Vec<Segment>)>
+}
+
+pub fn ligate(segments: [Segment], shaping: Option<Shaping>) -> Vec<Segment> needs { Text } { segments.to_vec() }
+pub fn stable_runs(before: [Segment], after: [Segment]) -> Runs { Runs { before: [], after: [] } }
+pub fn intact_runs(whole: [Vec<Segment>], after: [Segment]) -> Vec<(u64, u64)> { [] }
+pub fn join_runs(segments: [Segment], ranges: [(u64, u64)]) -> Joined { Joined { segments: segments.to_vec(), parts: [] } }

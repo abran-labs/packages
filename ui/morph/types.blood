@@ -1,0 +1,223 @@
+/// What the parts of the engine share.
+namespace abran.ui.morph
+
+@derive(Eq, Show)
+pub struct Segment {
+    pub id: str
+    pub string: str
+    /// The plugin's kind that picks the hooks. Empty for plain text.
+    pub kind: str = ""
+}
+
+@derive(Copy, Eq, Show)
+pub struct Point { pub x: f64 = 0.0, pub y: f64 = 0.0 }
+
+@derive(Copy, Eq, Show)
+pub struct Rect { pub x: f64 = 0.0, pub y: f64 = 0.0, pub w: f64 = 0.0, pub h: f64 = 0.0 }
+
+/// Where a box had got to on screen when a morph interrupted it.
+@derive(Copy, Eq, Show)
+pub struct Pose { pub tx: f64 = 0.0, pub ty: f64 = 0.0, pub opacity: f64 = 1.0 }
+
+/// A CSS value. Every `@` in `text` stands for the next number of `args`, so the engine never prints a number.
+@derive(Eq, Show)
+pub struct Css { pub text: str, pub args: Vec<f64> = [] }
+
+/// One keyframe. Properties have their JavaScript names, like `clipPath`.
+@derive(Eq, Show)
+pub struct Frame { pub props: Vec<(str, Css)>, pub offset: Option<f64> = .None, pub easing: str = "" }
+
+@derive(Copy, Eq, Show)
+pub enum Target { Box, Mover, Root }
+
+@derive(Copy, Eq, Show)
+pub enum Fill { None, Backwards, Forwards, Both }
+
+/// One `element.animate`.
+@derive(Eq, Show)
+pub struct Play {
+    pub target: Target = .Box
+    pub frames: Vec<Frame>
+    pub duration: f64
+    pub delay: f64 = 0.0
+    pub easing: str = "linear"
+    pub fill: Fill = .None
+    /// `composite: "add"`.
+    pub add: bool = false
+    /// Torph's `ctx.animate`: starts from where an interrupted morph left the target. False is a bare `element.animate`.
+    pub carry: bool = true
+    /// The box is removed when this one finishes.
+    pub removes: bool = false
+}
+
+/// A step of a sequence: shows `text`, plays `play`, and when that has finished shows `then`.
+@derive(Eq, Show)
+pub struct Beat {
+    pub text: Option<str> = .None
+    pub play: Option<Play> = .None
+    pub then: Option<str> = .None
+    /// Cancels `play` once it has finished, so its fill doesn't hold.
+    pub cancel: bool = false
+}
+
+/// What a hook asks the engine to do, in order. Everything stops when a later morph interrupts.
+@derive(Eq, Show)
+pub enum Act {
+    Play(Play)
+    /// Cancels everything the target is running.
+    Cancel(Target)
+    Style(Target, str, Css)
+    Text(Target, str)
+    /// A copy of the box laid over it, with these styles, removed when its play ends.
+    Ghost(Vec<(str, Css)>, Play)
+    /// Beats one after another.
+    Beats(Target, Vec<Beat>)
+    /// Texts at their times, in ms from now.
+    Texts(Target, Vec<(f64, str)>)
+    /// Random glyphs in place of `text` from `from` until `until` ms, then `then`.
+    Scramble { target: Target, text: str, glyphs: str, rate: f64, from: f64, until: f64, then: Option<str> }
+    /// Multiplies the speed of the play before it when the next morph interrupts.
+    Hurry(f64)
+}
+
+/// What Torph's hook returned, which decides what the engine waits for before it removes a leaving box.
+@derive(Copy, Eq, Show)
+pub enum Wait {
+    /// Nothing: wait for the box's own animations. The box isn't marked as moving.
+    Own
+    /// An array of animations: wait for every `Play`, `Ghost` and sequence in `acts`.
+    Acts
+}
+
+@derive(Eq, Show)
+pub struct Motion { pub acts: Vec<Act> = [], pub wait: Wait = .Acts }
+
+/// What a hook knows about its box.
+@derive(Eq, Show)
+pub struct Ctx {
+    /// "text" for plain text.
+    pub kind: str = "text"
+    /// What the mover reads now.
+    pub text: str = ""
+    /// What the box read before the morph.
+    pub was: Option<str> = .None
+    pub delta: Point = Point {}
+    pub from: Option<Pose> = .None
+    pub mover_from: Option<Pose> = .None
+    pub line_height: f64 = 0.0
+    /// How far a slot's inner box travels to leave its mask.
+    pub clear: f64 = 0.0
+    pub duration: f64 = 400.0
+    pub ease: str = ""
+    pub index: u64 = 0
+    pub arriving: u64 = 0
+    pub leaving: u64 = 0
+    /// The box moves inside a run, as one shape.
+    pub run: bool = false
+    /// The box's line, and its place in the new text in UTF-16 units.
+    pub line: u64 = 0
+    pub place: u64 = 0
+    /// The whole text before and after.
+    pub old_value: str = ""
+    pub new_value: str = ""
+    /// The first hook of this plugin in this morph.
+    pub first: bool = false
+    /// The kind of the plugin's last segment in the new value, else the box's own.
+    pub latest: str = ""
+}
+
+/// A run that moves as one shape. `rects` and `from` have one entry per box.
+@derive(Eq, Show)
+pub struct RunCtx { pub rects: Vec<Rect>, pub from: Vec<Option<Pose>>, pub duration: f64, pub ease: str }
+
+pub struct SegmentCtx {
+    pub word: str
+    /// The old word this one was paired with.
+    pub previous: Option<Vec<Segment>> = .None
+    /// `previous` with one segment per character. Only filled for a plugin with `splits`.
+    pub split: Vec<Segment> = []
+    pub cursor: Option<u64> = .None
+    /// The locale's decimal sign.
+    pub decimal: str = "."
+}
+
+/// `Math.random`, seeded once from the browser.
+@derive(Copy, Eq, Show)
+pub struct Dice { pub seed: u32 }
+
+/// mulberry32, so a test page can give the real Torph the same numbers.
+@overflow(wrap)
+pub fn Dice.roll(mut d: Dice) -> f64 {
+    d.seed += 0x6D2B79F5
+    let t = d.seed
+    t = (t ^ (t >> 15)) * (t | 1)
+    t ^= t + (t ^ (t >> 7)) * (t | 61)
+    (t ^ (t >> 14)).to_f64() / 4294967296.0
+}
+
+/// Hands out segment IDs that are unique in one value.
+pub struct Ids {
+    pub used: Set<str>
+    /// Goes on counting from morph to morph, per plugin.
+    pub counters: Map<str, u64>
+    /// The plugin that is cutting now.
+    pub plugin: str = ""
+}
+
+@derive(Copy, Eq, Show)
+pub struct Spring { pub stiffness: f64 = 100.0, pub damping: f64 = 10.0, pub mass: f64 = 1.0, pub precision: f64 = 0.001 }
+
+/// A value on the way, `at` ms after the change. `value` is shown as it is, or `number` is formatted between `before` and `after`.
+@derive(Eq, Show)
+pub struct Step {
+    pub at: f64
+    pub value: Option<str> = .None
+    pub number: f64 = 0.0
+    pub decimals: u64 = 0
+    pub grouped: bool = false
+    pub before: str = ""
+    pub after: str = ""
+}
+
+/// Hooks can't keep anything, so they get their plugin for its options.
+pub struct Hooks {
+    pub enter: Option<fn(Plugin, Ctx, mut Dice) -> Motion> = .None
+    pub persist: Option<fn(Plugin, Ctx, mut Dice) -> Motion> = .None
+    pub exit: Option<fn(Plugin, Ctx, mut Dice) -> Motion> = .None
+    /// An outer box masked to its line, and an inner one that moves.
+    pub slot: bool = false
+    /// The glyphs the slot holds. Empty for figures.
+    pub ink: str = ""
+}
+
+/// Torph's `TorphPlugin`. Options sit in `numbers` and `words`, in the order of the plugin's constructor.
+pub struct Plugin {
+    pub name: str
+    pub numbers: Vec<f64> = []
+    pub words: Vec<str> = []
+    pub fold: Option<fn(str) -> str> = .None
+    pub tween: Option<fn(Plugin, str, str) -> Vec<Step>> = .None
+    pub whole: Option<fn(Plugin, str, [Segment], mut Ids) -> Option<Vec<Segment>>> = .None
+    pub linger: f64 = 0.0
+    pub max_shift: Option<u64> = .None
+    pub spring: Option<Spring> = .None
+    pub letters: bool = false
+    pub touches: Option<fn(str) -> bool> = .None
+    pub claim: Option<fn(str) -> bool> = .None
+    pub segment: Option<fn(Plugin, SegmentCtx, mut Ids) -> Vec<Segment>> = .None
+    /// `segment` reads `split`.
+    pub splits: bool = false
+    pub token: Option<fn(str) -> str> = .None
+    pub affinity: Option<fn(str, str) -> Option<f64>> = .None
+    /// The kinds it owns.
+    pub kinds: Vec<(str, Hooks)> = []
+    /// Torph's `animate`: hooks for plain text ("text") or another plugin's kind.
+    pub animate: Vec<(str, Hooks)> = []
+    /// Alongside whatever moves the box. "*" is every kind.
+    pub decorate: Vec<(str, Hooks)> = []
+    /// Claims replaced runs of at least this many boxes. Without `run_enter` or `run_exit` they go back to their own hooks.
+    pub runs: Option<u64> = .None
+    /// One motion per box.
+    pub run_enter: Option<fn(RunCtx) -> Vec<Motion>> = .None
+    pub run_exit: Option<fn(RunCtx) -> Vec<Motion>> = .None
+}

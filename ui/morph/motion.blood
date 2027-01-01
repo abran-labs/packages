@@ -1,0 +1,37 @@
+/// The maths of motion. Torph's easing.ts, spring.ts, flip.ts, and `carry` and `sampleEasing` from animate.ts.
+namespace abran.ui.morph
+
+@derive(Eq, Show)
+pub enum Curve {
+    Bezier(f64, f64, f64, f64)
+    /// Values, and where each one sits from 0 to 1.
+    Linear(Vec<f64>, Vec<f64>)
+}
+
+/// `base`, with `extra * t * (1 - t)^bump` on top for the speed a box already had.
+@derive(Eq, Show)
+pub struct Easing { pub base: Curve, pub extra: f64 = 0.0, pub bump: f64 = 3.0 }
+
+/// `None` when it can't be read.
+pub fn parse_easing(css: str) -> Option<Easing> { .None }
+pub fn Easing.at(e: Easing, t: f64) -> f64 { t }
+pub fn Easing.slope(e: Easing, t: f64) -> f64 { 1.0 }
+/// `base` leaving at `velocity`, in distances per duration.
+pub fn carry(base: Easing, velocity: f64) -> Easing { base.clone() }
+/// `linear(...)`, with a `@` for each number.
+pub fn sample_easing(e: Easing, duration: f64) -> Css { Css { text: "linear(@, @)", args: [0.0, 1.0] } }
+/// The easing as `linear(...)` with the numbers in it, and how long it takes.
+pub fn Spring.resolve(s: Spring) -> (str, f64) { ("linear(0, 1)", 400.0) }
+
+/// The root's axes on screen: x lands at (a, b) and y at (c, d).
+@derive(Copy, Eq, Show)
+pub struct Axes { pub a: f64 = 1.0, pub b: f64 = 0.0, pub c: f64 = 0.0, pub d: f64 = 1.0 }
+
+/// A rect on screen back in the root's own pixels. `None` past 45 degrees.
+pub fn Axes.place(x: Axes, r: Rect) -> Option<Rect> { .Some(r) }
+
+/// The closest index around `at` for which `stays` is true, or `None`.
+pub fn nearest(at: u64, stays: [bool], backward_first: bool) -> Option<u64> { .None }
+
+/// The widths, snapped to 1/64 px, of boxes that lie where `rects` has their segments. `None` is a line break or no width.
+pub fn fit(rects: [Option<Rect>], axes: Axes, rtl: bool) -> Vec<Option<f64>> { [] }

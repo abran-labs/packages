@@ -1,0 +1,9 @@
+/// Figures, digit by digit. Torph's number.ts.
+namespace abran.ui.morph
+
+pub fn has_digit(value: str) -> bool { false }
+pub fn is_numeric_word(word: str) -> bool { false }
+pub fn numeric_skeleton(word: str) -> str { "" }
+
+/// `previous` has one segment per character, or is empty.
+pub fn segment_number(value: str, previous: [Segment], cursor: Option<u64>, decimal: str, mut ids: Ids) -> Vec<Segment> { [] }

@@ -1,0 +1,28 @@
+/// The engine: Torph's text-morph/index.ts, dom.ts and the container half of animate.ts. `assets/morph.js` calls these.
+namespace abran.ui.morph
+
+/// Called once, before anything else. Everything below gets what it returns.
+@export("morph_start")
+pub fn morph_start(seed: u32) -> u64 { seed.to_u64() }
+
+/// A text appeared on the page. `text` is its first value, which it already shows.
+@export("morph_open")
+pub fn morph_open(h: u64, root: u32, options: [u8], text: [u8]) needs { Dom } {}
+
+/// `options` as in `morph_open`: lines of `key=value`, see `Options`.
+@export("morph_configure")
+pub fn morph_configure(h: u64, root: u32, options: [u8]) needs { Dom } {}
+
+/// Queues a new value. `cursor` is the caret in UTF-16 units, or -1.
+@export("morph_update")
+pub fn morph_update(h: u64, root: u32, text: [u8], cursor: i32) needs { Dom } {}
+
+/// Runs everything queued, phase by phase.
+@export("morph_flush")
+pub fn morph_flush(h: u64) needs { Dom } {}
+
+@export("morph_wake")
+pub fn morph_wake(h: u64, token: u32, now: f64) needs { Dom } {}
+
+@export("morph_close")
+pub fn morph_close(h: u64, root: u32) needs { Dom } {}
