@@ -48,19 +48,19 @@ pub fn box_slot(plugins: [Plugin], s: Segment) -> bool {
 }
 
 pub fn box_attr(node: u32, name: str, value: str = "") needs { Dom } {
-    Dom.attr(node, std.bytes.of_str(name), std.bytes.of_str(value))
+    Dom.attr(node, name, value)
 }
 
 pub fn box_no_attr(node: u32, name: str) needs { Dom } {
-    Dom.no_attr(node, std.bytes.of_str(name))
+    Dom.no_attr(node, name)
 }
 
 pub fn box_style(node: u32, name: str, text: str, args: [f64] = []) needs { Dom } {
-    Dom.style(node, std.bytes.of_str(name), std.bytes.of_str(text), args)
+    Dom.style(node, name, text, args)
 }
 
 pub fn box_text(node: u32, text: str) needs { Dom } {
-    Dom.text(node, std.bytes.of_str(text))
+    Dom.text(node, text)
 }
 
 pub fn BoxNode.sync(mut b: BoxNode, plugins: [Plugin], s: Segment) needs { Dom } {
@@ -73,7 +73,7 @@ pub fn BoxNode.sync(mut b: BoxNode, plugins: [Plugin], s: Segment) needs { Dom }
         if b.mover == b.node {
             box_attr(b.node, "ui-morph-slot")
             box_text(b.node, "")
-            b.mover = Dom.make(0)
+            b.mover = Dom.make()
             Dom.insert(b.node, b.mover, 0)
             b.ink = ""
         }
@@ -90,10 +90,7 @@ pub fn BoxNode.sync(mut b: BoxNode, plugins: [Plugin], s: Segment) needs { Dom }
 }
 
 pub fn BoxNode.make(plugins: [Plugin], s: Segment) -> BoxNode needs { Dom } {
-    let node = Dom.make(if s.string == "\n" { 1 } else { 0 })
-    box_attr(node, "ui-morph-item")
-    box_attr(node, "ui-morph-id", s.id)
-    box_attr(node, "aria-hidden", "true")
+    let node = Dom.make_item(s.string == "\n", s.id)
     let b = BoxNode { node, mover: node, segment: Segment { id: "", string: "" } }
     b.sync(plugins, s)
     b.segment = s.clone()
@@ -140,13 +137,7 @@ pub fn box_reconcile(root: u32, mut boxes: Vec<BoxNode>, plugins: [Plugin], segm
     }
 }
 
-pub fn box_rest(text: str) -> u32 needs { Dom } {
-    let node = Dom.make(2)
-    box_attr(node, "ui-morph-text")
-    box_attr(node, "aria-hidden", "true")
-    Dom.lines(node, std.bytes.of_str(if text == "" { "​" } else { text.clone() }))
-    node
-}
+pub fn box_rest(text: str, measure: bool = false) -> u32 needs { Dom } { Dom.make_rest(text, measure) }
 
 /// Restore the value's spaces by UTF-16 position; no-break spaces in the boxes inhibit kerning.
 pub fn box_spaced(drawn: str, value: str) -> str {
@@ -223,9 +214,9 @@ pub fn box_layout(text: u32, segments: [Segment]) -> BoxLayout needs { Dom } {
 
 pub fn box_fit(nodes: [u32], layout: BoxLayout) needs { Dom } {
     let sizes = fit(layout.rects, layout.axes, layout.rtl)
-    for i in 0..sizes.len() {
-        if sizes[i] is .Some(w) { box_style(nodes[i], "width", "@px", [w]) }
-    }
+    let widths = Vec.with_capacity<f64>(sizes.len())
+    for size in sizes { widths.push(size ?? std.f64.NAN) }
+    Dom.widths(nodes, widths)
 }
 
 pub fn box_nodes(boxes: [BoxNode], breaks: bool) -> Vec<u32> {
@@ -250,20 +241,18 @@ pub struct BoxMeasure {
 }
 
 pub fn box_measure(root: u32, boxes: [BoxNode], nodes: [u32], axes: Axes) -> Vec<BoxMeasure> needs { Dom } {
-    let batch: Vec<u32> = [root]
-    for n in nodes { batch.push(n) }
-    let rects = Vec.filled<f64>(batch.len() * 4, 0.0)
-    let poses = Vec.filled<f64>(nodes.len() * 3, 0.0)
-    Dom.rects(batch, mut rects)
-    if !nodes.is_empty() { Dom.poses(nodes, mut poses) }
-    let base = box_rect(rects, 0)
+    if nodes.is_empty() { return [] }
+    let raw = Vec.filled<f64>(4 + nodes.len() * 7, 0.0)
+    Dom.measure(root, nodes, mut raw)
+    let base = box_rect(raw, 0)
     let base = axes.place(base) ?? base
     let out: Vec<BoxMeasure> = []
     for i in 0..nodes.len() {
         if box_index(boxes, nodes[i]) is .Some(k) {
-            let rect = box_rect(rects, (i + 1) * 4)
+            let at = 4 + i * 7
+            let rect = box_rect(raw, at)
             let rect = axes.place(rect) ?? rect
-            let pose = Pose { tx: poses[i * 3], ty: poses[i * 3 + 1], opacity: poses[i * 3 + 2] }
+            let pose = Pose { tx: raw[at + 4], ty: raw[at + 5], opacity: raw[at + 6] }
             out.push(BoxMeasure {
                 id: boxes[k].segment.id.clone(),
                 rect: Rect { x: rect.x - base.x - pose.tx, y: rect.y - base.y - pose.ty, w: rect.w, h: rect.h },
@@ -309,20 +298,7 @@ pub fn box_detach(mut boxes: Vec<BoxNode>, nodes: [u32], raw: [f64], cancel: boo
         }
         let at = 9 * i
         boxes[k].exiting = true
-        box_attr(n, "ui-morph-exiting")
-        box_style(n, "position", "absolute")
-        box_style(n, "pointer-events", "none")
-        box_style(n, "left", "@px", [raw[at]])
-        box_style(n, "top", "@px", [raw[at + 1]])
-        box_style(n, "width", "@px", [raw[at + 2]])
-        box_style(n, "height", "@px", [raw[at + 3]])
-        box_style(n, "opacity", "@", [raw[at + 4]])
-        let a = raw[at + 5]
-        let b = raw[at + 6]
-        let c = raw[at + 7]
-        let d = raw[at + 8]
-        if a != 1.0 || b != 0.0 || c != 0.0 || d != 1.0 {
-            box_style(n, "transform", "matrix(@, @, @, @, 0, 0)", [a, b, c, d])
-        } else { box_style(n, "transform", "") }
+        let matrix = raw[at + 5] != 1.0 || raw[at + 6] != 0.0 || raw[at + 7] != 0.0 || raw[at + 8] != 1.0
+        Dom.pin(n, raw[at..at + 9], matrix)
     }
 }

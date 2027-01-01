@@ -26,7 +26,7 @@ priv fn first_word(args: [str], i: u64, default: str) -> str {
 }
 
 priv fn first_number(args: [str], i: u64, default: f64) -> f64 {
-    if i < args.len() { std.num.parse_f64(args[i]) ?? default } else { default }
+    if i < args.len() { morph_decimal(args[i]) ?? default } else { default }
 }
 
 priv fn first_yes(word: str) -> bool { true }

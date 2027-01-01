@@ -68,8 +68,8 @@ priv fn render_clip(u: EngineUnit, plugins: [Plugin], font: u32, style: [f64], s
     let any = for s in segments { if box_slot(plugins, s) { break true } } else { false }
     let previous = for s in u.rendered { if box_slot(plugins, s) { break true } } else { false }
     if !any && !previous { return SlotClip {} }
-    let m = Vec.filled<f64>(4, 0.0)
-    if !Dom.ink(font, std.bytes.of_str(u.ink), mut m) { return SlotClip {} }
+    let m: [f64; 4] = [0.0; 4]
+    if !Dom.ink(font, u.ink, mut m) { return SlotClip {} }
     let features = Dom.features()
     if features & 1 == 0 { return SlotClip {} }
     let fade = if style[2].is_nan() { style[0] * 0.15 } else { style[2] }
@@ -161,29 +161,30 @@ pub fn EngineUnit.begin(mut u: EngineUnit, plugins: [Plugin], update: EngineUpda
     true
 }
 
-priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, cursor: Option<u64>) -> RenderWork needs { Dom } {
+priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut work: RenderWork) needs { Dom } {
     let root = u.root
-    let old: Option<ContainerSize> = if u.initial { .None } else { .Some(container_size(root)) }
-    let style = Vec.filled<f64>(8, 0.0)
+    let old: Option<ContainerSize> = .None
+    let style: [f64; 6] = [0.0; 6]
     let font: u32 = 0
     let shaping: Option<Shaping> = .None
     if !u.initial {
-        Dom.read(root, mut style)
+        font = Dom.read(root, u.ink != "", mut style)
+        old = .Some(ContainerSize { w: style[3], h: style[4] })
         Dom.snapshot(root)
-        if style[7] != 0.0 || u.ink != "" { font = Dom.font(root) }
-        if style[7] != 0.0 {
-            shaping = .Some(Shaping { font, ligatures: style[4] != 0.0, contextual: style[5] != 0.0 })
+        let flags = style[5].to_u32()
+        if flags & 8 != 0 {
+            shaping = .Some(Shaping { font, ligatures: flags & 1 != 0, contextual: flags & 2 != 0 })
         }
     }
     provide { Browser(root) } {
-        let result = render_segments(u, plugins, mut ids, value, cursor)
+        let result = render_segments(u, plugins, mut ids, work.value, work.cursor)
         let (diffed, splits) = (move result.segments, move result.splits)
         let empty = diffed.is_empty()
         if empty { diffed.push(Segment { id: "empty", string: "​" }) }
         let drawn: str = ""
         for s in diffed { drawn.push(s.string) }
-        let drawn = box_spaced(drawn, value)
-        let boxed = engine_boxed(plugins, value)
+        let drawn = box_spaced(drawn, work.value)
+        let boxed = engine_boxed(plugins, work.value)
         let runs = Runs { before: [], after: [] }
         if !boxed {
             if u.rest != 0 { runs = stable_runs(u.previous, diffed) }
@@ -195,10 +196,15 @@ priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, 
         }
         let joined = join_runs(diffed, runs.after)
         let segments = ligate(joined.segments, shaping)
-        let work = RenderWork {
-            value: value.clone(), drawn, old, diffed: move diffed, segments: move segments,
-            parts: move joined.parts, splits: move splits, empty, boxed, old_height: style[1],
-        }
+        work.drawn = move drawn
+        work.old = old
+        work.diffed = move diffed
+        work.segments = move segments
+        work.parts = move joined.parts
+        work.splits = move splits
+        work.empty = empty
+        work.boxed = boxed
+        work.old_height = style[1]
         if old.is_some() {
             work.clip = render_clip(u, plugins, font, style, work.segments)
             if u.rest != 0 {
@@ -210,10 +216,9 @@ priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, 
                         reopened.push((id.clone(), ligate(parts, shaping)))
                     }
                 }
-                work.reopen = render_letters(u, reopened, style[6] != 0.0)
+                work.reopen = render_letters(u, reopened, style[5].to_u32() & 4 != 0)
             }
         }
-        move work
     }
 }
 
@@ -329,7 +334,7 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
     let root = u.root
     match w.phase {
         0 => {
-            w = render_read(u, plugins, mut ids, w.value, w.cursor)
+            render_read(u, plugins, mut ids, mut w)
             if u.latest.is_empty() {
                 for p in plugins { u.latest.push(if p.name == "odometer" { "wheel-up" } else { "" }) }
             }
@@ -368,9 +373,7 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
             if w.old.is_none() {
                 provide { Browser(root) } { w.outgoing = .Some(render_read_split(u, [], .None, [])) }
             } else if w.outgoing.is_none() && !w.splits.is_empty() {
-                let style = Vec.filled<f64>(8, 0.0)
-                Dom.read(root, mut style)
-                w.letters = render_letters(u, w.splits, style[6] != 0.0)
+                w.letters = render_letters(u, w.splits, Dom.rtl(root))
             }
         }
         3 => {
@@ -380,17 +383,15 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
             }
             render_write_letters(mut u, plugins, w.letters)
             u.sync_text(w.value)
-            w.twin = box_rest(w.drawn)
-            box_style(w.twin, "position", "absolute")
-            box_style(w.twin, "left", "0")
-            box_style(w.twin, "top", "0")
-            box_style(w.twin, "visibility", "hidden")
+            w.twin = box_rest(w.drawn, true)
             Dom.insert(root, w.twin, 0)
         }
         4 => { render_before(mut u, plugins, mut w) }
         5 => { render_reconcile(mut u, plugins, mut w) }
         6 => {
-            w.current = box_measure(root, u.boxes, box_nodes(u.boxes, false), u.axes)
+            if w.lingers <= 0.0 && !w.anchors.is_empty() {
+                w.current = box_measure(root, u.boxes, render_anchors(u.boxes, w.anchors), u.axes)
+            }
             if !w.lingering.is_empty() {
                 w.linger_now = box_measure(root, u.boxes, w.lingering, u.axes)
             }
@@ -398,9 +399,8 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
             for s in w.segments { if s.string == "\n" { lines += 1.0 } }
             if w.old_height > 0.0 { w.height = w.old_height }
             else {
-                let style = Vec.filled<f64>(8, 0.0)
-                Dom.read(root, mut style)
-                w.height = if style[3] > 0.0 { style[3] / lines } else { 20.0 }
+                let height = Dom.line_box_height(root)
+                w.height = if height > 0.0 { height / lines } else { 20.0 }
             }
         }
         7 => { if w.old is .Some(size) { box_style(root, "width", "@px", [size.w]) } }
@@ -437,6 +437,20 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
         _ => { return false }
     }
     true
+}
+
+priv fn render_anchors(boxes: [BoxNode], anchors: [Option<str>]) -> Vec<u32> {
+    let nodes: Vec<u32> = []
+    for b in boxes {
+        if b.exiting || b.segment.string == "\n" { continue }
+        for anchor in anchors {
+            if anchor is .Some(id) && id == b.segment.id {
+                nodes.push(b.node)
+                break
+            }
+        }
+    }
+    nodes
 }
 
 priv fn render_before(mut u: EngineUnit, plugins: [Plugin], mut w: RenderWork) needs { Dom } {

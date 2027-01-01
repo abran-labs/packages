@@ -49,7 +49,7 @@ priv struct Engine {
 priv enum EngineCommand {
     Open(u32, str, str)
     Configure(u32, str)
-    Update(u32, str, i32)
+    Update(u32, EngineUpdate)
     Flush
     Wake(u32, f64)
     Close(u32)
@@ -97,9 +97,24 @@ pub fn engine_configure(h: u64, root: u32, options: [u8], lookup: fn(str, [str])
     engine_submit(h, .Configure(root, std.text.from_utf8_slice(options) ?? ""), lookup)
 }
 
-/// Queues a new value. `cursor` is the caret in UTF-16 units, or -1.
-pub fn engine_update(h: u64, root: u32, text: [u8], cursor: i32, lookup: fn(str, [str]) -> Option<Plugin>) needs { Dom } {
-    engine_submit(h, .Update(root, std.text.from_utf8_slice(text) ?? "", cursor), lookup)
+/// Queues a new value without taking a second mailbox lease: this path only changes Blood state.
+pub fn engine_update(h: u64, root: u32, text: [u8], cursor: i32) {
+    let pending = Option<EngineUpdate>.Some(EngineUpdate {
+        value: std.text.from_utf8_slice(text) ?? "",
+        cursor: if cursor < 0 { .None } else { .Some(cursor.to_u64()) },
+    })
+    let _ = std.hot.try_with_box_mut<EngineMailbox, ()>(h) { mut mail =>
+        let next = std.mem.replace(mut pending, .None)
+        let .Some(update) = move next else { return }
+        let active = std.mem.replace(mut mail.engine, .None)
+        if move active is .Some(e) {
+            if engine_index(e.units, root) is .Some(i) { engine_queue(mut e, i, move update) }
+            mail.engine = .Some(move e)
+        } else {
+            // A reentrant import must keep its update in order with the other commands.
+            mail.pending.push(.Update(root, move update))
+        }
+    }
 }
 
 /// Runs every queued update phase by phase.
@@ -151,11 +166,9 @@ priv fn engine_command(mut e: Engine, cmd: EngineCommand, lookup: fn(str, [str])
                 if e.units[i].setup { e.units[i].flags() }
             }
         }
-        .Update(root, value, cursor) => {
+        .Update(root, update) => {
             if engine_index(e.units, root) is .Some(i) {
-                engine_queue(mut e, i, EngineUpdate {
-                    value: value.clone(), cursor: if cursor < 0 { .None } else { .Some(cursor.to_u64()) },
-                })
+                engine_queue(mut e, i, update.clone())
             }
         }
         .Flush => { engine_flush(mut e, lookup) }
@@ -228,7 +241,7 @@ priv fn EngineUnit.flags(u: EngineUnit) needs { Dom } {
 pub fn EngineUnit.prepare(mut u: EngineUnit) needs { Dom } {
     if !u.setup {
         u.setup = true
-        u.owns_dir = !Dom.has_attr(u.root, std.bytes.of_str("dir"))
+        u.owns_dir = !Dom.has_attr(u.root, "dir")
         box_attr(u.root, "ui-morph-root")
         u.flags()
     }
@@ -265,7 +278,7 @@ pub fn EngineUnit.accessible(mut u: EngineUnit) needs { Dom } {
     if u.sr == 0 {
         // Discard SSR or disabled-mode text before making the accessible stand-in.
         if u.rest == 0 && u.boxes.is_empty() { box_text(u.root, "") }
-        u.sr = Dom.make(0)
+        u.sr = Dom.make()
         box_attr(u.sr, "ui-morph-sr")
         let before = if u.rest != 0 { u.rest } else if u.boxes.len() != 0 { u.boxes[0].node } else { 0 }
         Dom.insert(u.root, u.sr, before)
@@ -276,7 +289,7 @@ pub fn EngineUnit.accessible(mut u: EngineUnit) needs { Dom } {
 pub fn EngineUnit.sync_text(mut u: EngineUnit, value: str) needs { Dom } {
     u.accessible()
     if u.owns_dir {
-        let dir = if Dom.classes(std.bytes.of_str(value)) & 32 != 0 { "rtl" } else { "ltr" }
+        let dir = if Dom.classes(value) & 32 != 0 { "rtl" } else { "ltr" }
         if dir != u.dir {
             box_attr(u.root, "dir", dir)
             u.dir = dir

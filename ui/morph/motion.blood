@@ -79,7 +79,7 @@ fn motion_number(s: str) -> Option<f64> {
     if s.starts_with("0x") { return motion_radix(s, 4) }
     if s.starts_with("0o") { return motion_radix(s, 3) }
     if s.starts_with("0b") { return motion_radix(s, 1) }
-    let parsed: Option<f64> = try std.num.parse_f64(s)
+    let parsed = morph_decimal(s)
     let .Some(n) = parsed else { return .None }
     if n.is_finite() { .Some(n) } else { .None }
 }
@@ -87,7 +87,7 @@ fn motion_number(s: str) -> Option<f64> {
 fn motion_linear(body: str) -> Option<Curve> {
     let values: Vec<f64> = []
     let stops: Vec<Option<f64>> = []
-    for part in body.split(",") {
+    for part in morph_split_ascii(body, ',') {
         let tokens = motion_tokens(part)
         if tokens.is_empty() || tokens.len() > 3 { return .None }
         let .Some(value) = motion_number(tokens[0]) else { return .None }
@@ -142,7 +142,7 @@ pub fn parse_easing(css: str) -> Option<Easing> {
             if !s.ends_with(")") { return .None }
             if s.starts_with("cubic-bezier(") {
                 let body = s[13..s.len() - 1].clone()
-                let parts = body.split(",")
+                let parts = morph_split_ascii(body, ',')
                 if parts.len() != 4 || body.contains(")") { return .None }
                 let .Some(x1) = motion_number(motion_trim(parts[0])) else { return .None }
                 let .Some(y1) = motion_number(motion_trim(parts[1])) else { return .None }

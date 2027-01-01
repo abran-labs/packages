@@ -23,7 +23,7 @@ pub fn second_plugin(name: str, args: [str]) -> Option<Plugin> {
 }
 
 priv fn second_number(args: [str], at: u64, fallback: f64) -> f64 {
-    if at < args.len() { std.num.parse_f64(args[at]) ?? fallback } else { fallback }
+    if at < args.len() { morph_decimal(args[at]) ?? fallback } else { fallback }
 }
 
 priv fn second_word(args: [str], at: u64, fallback: str) -> str {

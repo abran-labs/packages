@@ -66,7 +66,7 @@ priv fn rows_whole(p: Plugin, value: str, previous: [Segment], mut ids: Ids) -> 
         if s.kind == "row" { was.insert(rows_key(s.string, separator), s.id.clone()) }
         if s.string == "\n" { breaks.push(s.id.clone()) }
     }
-    let lines = value.split("\n")
+    let lines = morph_split_ascii(value, '\n')
     let out = Vec.with_capacity<Segment>(2 * lines.len() - 1)
     for i in 0..lines.len() {
         if i > 0 {
@@ -202,7 +202,7 @@ priv fn trend_figure(text: str) -> f64 {
         let b = text.byte(i)
         if tokens_digit(b) || b == '.' || b == '-' { digits.push_byte(b) }
     }
-    std.num.parse_f64_bytes(digits.view_of()) ?? std.f64.NAN
+    morph_decimal(digits.view_of()) ?? std.f64.NAN
 }
 
 priv fn trend_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion {

@@ -101,7 +101,6 @@ function makeText() {
 }
 
 function setLines(text, value) {
-  while (text.lastChild !== text.firstChild) text.lastChild.remove();
   (value || "\u200b").split("\n").forEach((line, i) => {
     if (i) text.append(document.createElement("br"));
     text.append(document.createTextNode(line));
@@ -321,11 +320,13 @@ function compileFrames(text) {
 function browserDom(memory, wake) {
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   const encoder = new TextEncoder();
-  let buffer, bytes, ints, floats;
+  let owner, buffer, bytes, ints, floats;
   function refresh() {
-    const next = memory().buffer;
-    if (buffer === next) return;
-    buffer = next;
+    const current = memory();
+    // Both builds use non-shared memory: grow detaches the old buffer.
+    if (owner === current && buffer?.byteLength) return;
+    owner = current;
+    buffer = current.buffer;
     bytes = new Uint8Array(buffer);
     ints = new Uint32Array(buffer);
     floats = new Float64Array(buffer);
@@ -336,18 +337,9 @@ function browserDom(memory, wake) {
     const at = (ptr >>> 0) / type;
     return elements.subarray(at, at + Number(len));
   }
-  const decoded = new Map(), templates = new Map(), cssParts = new Map();
+  const templates = new Map(), cssParts = new Map();
   function read(ptr, len) {
-    if (!len) return "";
-    const data = view(1, ptr, len);
-    const hit = decoded.get(ptr);
-    if (hit?.[0].length === data.length && !hit[0].some((b, i) => b !== data[i])) return hit[1];
-    const text = decoder.decode(data);
-    if (data.length <= 4096) {
-      if (decoded.size >= 512 && !decoded.has(ptr)) decoded.delete(decoded.keys().next().value);
-      decoded.set(ptr, [data.slice(), text]);
-    }
-    return text;
+    return len ? decoder.decode(view(1, ptr, len)) : "";
   }
 
   const nodes = table(), motions = table(), nodeMotions = new WeakMap();
@@ -365,6 +357,16 @@ function browserDom(memory, wake) {
   }
   function animation(id) {
     return motions.get(id)?.anim;
+  }
+  function putPose(out, at, node) {
+    const style = getComputedStyle(node), transform = style.transform;
+    if (transform === "none") out[at] = out[at + 1] = 0;
+    else {
+      const m = matrix(transform);
+      out[at] = m[4];
+      out[at + 1] = m[5];
+    }
+    out[at + 2] = opacityOf(style);
   }
   function track(node, anim, handle = true) {
     if (snapshots.size) {
@@ -438,8 +440,8 @@ function browserDom(memory, wake) {
   const fonts = [undefined], fontIds = new Map(), fontCaches = new Map();
   const formats = new Map(), segmenters = new Map();
   let ruler, pixels, watchingFonts, range, reduced, features;
-  function fontId(root) {
-    const name = fontOf(getComputedStyle(root));
+  function fontId(style) {
+    const name = fontOf(style);
     const known = fontIds.get(name);
     if (known) return known;
     if (!watchingFonts && document.fonts) {
@@ -458,7 +460,20 @@ function browserDom(memory, wake) {
   }
   const get = nodes.get;
   const imports = {
-    dom_make: kind => nodes.add(kind === 2 ? makeText() : document.createElement(kind === 1 ? "br" : "span")),
+    dom_make: () => nodes.add(document.createElement("span")),
+    dom_make_item(newline, ptr, len) {
+      const node = document.createElement(newline ? "br" : "span");
+      node.setAttribute(prefix + "item", "");
+      node.setAttribute(prefix + "id", read(ptr, len));
+      node.setAttribute("aria-hidden", "true");
+      return nodes.add(node);
+    },
+    dom_make_rest(ptr, len, measure) {
+      const node = makeText();
+      setLines(node, read(ptr, len));
+      if (measure) node.style.cssText = "position:absolute;left:0;top:0;visibility:hidden";
+      return nodes.add(node);
+    },
     dom_insert: (parent, node, before) => get(parent).insertBefore(get(node), get(before) ?? null),
     dom_remove(id) {
       const node = get(id);
@@ -479,7 +494,6 @@ function browserDom(memory, wake) {
       return nodes.add(copy);
     },
     dom_text: (node, ptr, len) => { get(node).textContent = read(ptr, len); },
-    dom_lines: (node, ptr, len) => setLines(get(node), read(ptr, len)),
     dom_attr: (node, np, nl, vp, vl) => get(node).setAttribute(read(np, nl), read(vp, vl)),
     dom_no_attr: (node, ptr, len) => get(node).removeAttribute(read(ptr, len)),
     dom_has_attr: (node, ptr, len) => get(node).hasAttribute(read(ptr, len)),
@@ -490,18 +504,43 @@ function browserDom(memory, wake) {
         if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
       } else if (style[name] !== value) style[name] = value;
     },
+    dom_widths(np, nl, vp, vl) {
+      const ids = view(4, np, nl), widths = view(8, vp, vl);
+      for (let i = 0; i < widths.length; i++) {
+        const width = widths[i];
+        if (Number.isNaN(width)) continue;
+        const style = get(ids[i]).style, value = `${width}px`;
+        if (style.width !== value) style.width = value;
+      }
+    },
+    dom_pin(id, ptr, len, scaled) {
+      const node = get(id), style = node.style, v = view(8, ptr, len);
+      node.setAttribute(prefix + "exiting", "");
+      if (style.position !== "absolute") style.position = "absolute";
+      if (style.pointerEvents !== "none") style.pointerEvents = "none";
+      const left = `${v[0]}px`, top = `${v[1]}px`, width = `${v[2]}px`, height = `${v[3]}px`;
+      if (style.left !== left) style.left = left;
+      if (style.top !== top) style.top = top;
+      if (style.width !== width) style.width = width;
+      if (style.height !== height) style.height = height;
+      const opacity = String(v[4]);
+      if (style.opacity !== opacity) style.opacity = opacity;
+      const transform = scaled ? `matrix(${v[5]}, ${v[6]}, ${v[7]}, ${v[8]}, 0, 0)` : "";
+      if (style.transform !== transform) style.transform = transform;
+    },
     dom_rects(np, nl, op, ol) {
       const ids = view(4, np, nl), out = view(8, op, ol);
       for (let i = 0; i < ids.length; i++) putRect(out, i * 4, get(ids[i]).getBoundingClientRect());
     },
     dom_poses(np, nl, op, ol) {
       const ids = view(4, np, nl), out = view(8, op, ol);
-      for (let i = 0, at = 0; i < ids.length; i++, at += 3) {
-        const style = getComputedStyle(get(ids[i])), m = matrix(style.transform);
-        out[at] = m[4];
-        out[at + 1] = m[5];
-        out[at + 2] = opacityOf(style);
-      }
+      for (let i = 0; i < ids.length; i++) putPose(out, i * 3, get(ids[i]));
+    },
+    dom_measure(root, np, nl, op, ol) {
+      const ids = view(4, np, nl), out = view(8, op, ol);
+      putRect(out, 0, get(root).getBoundingClientRect());
+      for (let i = 0; i < ids.length; i++) putRect(out, i * 7 + 4, get(ids[i]).getBoundingClientRect());
+      for (let i = 0; i < ids.length; i++) putPose(out, i * 7 + 8, get(ids[i]));
     },
     dom_sizes(np, nl, op, ol) {
       const ids = view(4, np, nl), out = view(8, op, ol);
@@ -529,19 +568,25 @@ function browserDom(memory, wake) {
       }
       out[ends.length * 4] = parseFloat(word.style.width);
     },
-    dom_read(id, op, ol) {
+    dom_read(id, ink, op, ol) {
       const node = get(id), style = getComputedStyle(node), out = view(8, op, ol);
+      const { width, height } = layoutSize(node, style);
       const size = parseFloat(style.fontSize);
       const fade = style.getPropertyValue("--ui-morph-fade").trim();
       const ligatures = style.fontVariantLigatures || "normal";
-      out.set([
-        size, parseFloat(style.lineHeight), parseFloat(fade) * (fade.endsWith("em") ? size : 1), node.offsetHeight,
-        +(ligatures !== "none" && !(ligatures.includes("no-common-ligatures") && ligatures.includes("no-contextual"))),
-        +(ligatures !== "none" && !ligatures.includes("no-contextual")),
-        +(style.direction === "rtl"), +(!!size && (!style.fontFeatureSettings || style.fontFeatureSettings === "normal")),
-      ]);
+      const contextual = ligatures !== "none" && !ligatures.includes("no-contextual");
+      const common = ligatures !== "none" && (contextual || !ligatures.includes("no-common-ligatures"));
+      const shaping = !!size && (!style.fontFeatureSettings || style.fontFeatureSettings === "normal");
+      out[0] = size;
+      out[1] = parseFloat(style.lineHeight);
+      out[2] = parseFloat(fade) * (fade.endsWith("em") ? size : 1);
+      out[3] = width;
+      out[4] = height;
+      out[5] = +common | (+contextual << 1) | (+(style.direction === "rtl") << 2) | (+shaping << 3);
+      return shaping || ink ? fontId(style) : 0;
     },
-    dom_font: id => fontId(get(id)),
+    dom_rtl: id => getComputedStyle(get(id)).direction === "rtl",
+    dom_line_box_height: id => get(id).offsetHeight,
     dom_features: () => features ??= +CSS.supports("height: 1lh") | (+CSS.supports("width: round(up, 1.5px, 1px)") << 1),
     dom_joins: (f, ap, al, bp, bl) => joins(ruler ??= canvas(), fontCache(f), read(ap, al), read(bp, bl)),
     dom_swaps: (f, lp, ll, mp, ml, rp, rl) => swaps(pixels ??= canvas({ willReadFrequently: true }), fontCache(f), read(lp, ll), read(mp, ml), read(rp, rl)),
@@ -674,15 +719,21 @@ function browserDom(memory, wake) {
     },
     dom_idle_many(np, nl, tp, tl) {
       const ids = view(4, np, nl), tokens = view(4, tp, tl);
-      const roots = new Set(), byNode = new Map();
+      const roots = new Map(), byNode = new Map();
       for (const id of ids) {
-        const node = get(id);
-        roots.add(node.getRootNode());
+        const node = get(id), root = node.getRootNode();
+        roots.set(root, roots.has(root) ? null : node);
         byNode.set(node, []);
       }
-      for (const root of roots) for (const anim of root.getAnimations?.() ?? []) {
-        const list = byNode.get(anim.effect?.target);
-        if (list && finite(anim)) list.push(anim);
+      for (const [root, single] of roots) {
+        // Include pseudo-element animations even when the root has only one leaver.
+        const searchable = root.nodeType === Node.DOCUMENT_NODE || (root.nodeType === Node.DOCUMENT_FRAGMENT_NODE && root.host);
+        const list = single && searchable
+          ? single.getAnimations({ subtree: true }) : root.getAnimations?.() ?? [];
+        for (const anim of list) {
+          const waiting = byNode.get(anim.effect?.target);
+          if (waiting && finite(anim)) waiting.push(anim);
+        }
       }
       for (let i = 0; i < ids.length; i++) settled(byNode.get(get(ids[i])), tokens[i]);
     },

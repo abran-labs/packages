@@ -1,5 +1,11 @@
 namespace abran.ui.morph
 
+test "options: spring consumes four ASCII-separated fields independently" {
+    let parsed = Options.parse("spring=\t75  nope\u{c}2\r.005 999")
+    assert parsed.spring == .Some(Spring { stiffness: 75.0, mass: 2.0, precision: 0.005 })
+    assert Options.parse("spring=60 5").spring == .Some(Spring { stiffness: 60.0, damping: 5.0 })
+}
+
 test "options: missing keys and explicit empty plugins are distinct" {
     let defaults = Options.parse("")
     assert defaults.duration == 400.0

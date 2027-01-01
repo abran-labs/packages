@@ -5,8 +5,10 @@ namespace abran.ui.morph
 
 pub extern service Dom {
     // Nodes
-    /// 0: a span, 1: a line break, 2: a span for a whole text at rest, with its three probe points.
-    fn make(kind: u32) -> u32 = "dom_make"
+    fn make() -> u32 = "dom_make"
+    fn make_item(newline: bool, id: [u8]) -> u32 = "dom_make_item"
+    /// Whole text with probe points. `measure` puts the temporary twin outside the flow.
+    fn make_rest(text: [u8], measure: bool) -> u32 = "dom_make_rest"
     /// Before `before`, or last when it is 0.
     fn insert(parent: u32, node: u32, before: u32) = "dom_insert"
     /// Takes the node out and frees its number.
@@ -14,20 +16,24 @@ pub extern service Dom {
     /// A copy without our attributes, before `node`.
     fn copy(node: u32) -> u32 = "dom_copy"
     fn text(node: u32, text: [u8]) = "dom_text"
-    /// The lines of a whole text, split at "\n".
-    fn lines(node: u32, text: [u8]) = "dom_lines"
     fn attr(node: u32, name: [u8], value: [u8]) = "dom_attr"
     fn no_attr(node: u32, name: [u8]) = "dom_no_attr"
     /// Used once at setup to leave an author-supplied direction alone.
     fn has_attr(node: u32, name: [u8]) -> bool = "dom_has_attr"
     /// `css` with every `@` replaced by the next of `args`. Empty removes the property.
     fn style(node: u32, name: [u8], css: [u8], args: [f64]) = "dom_style"
+    /// Measured CSS-pixel widths, with NaN for boxes that need no width.
+    fn widths(nodes: [u32], values: [f64]) = "dom_widths"
+    /// Pin one exiting box at its detached measurement; `matrix` keeps its non-translation transform.
+    fn pin(node: u32, values: [f64], matrix: bool) = "dom_pin"
 
     // Layout
     /// x, y, width and height on screen for each node.
     fn rects(nodes: [u32], mut out: [f64]) = "dom_rects"
     /// The translation (x, y) and opacity in effect for each node.
     fn poses(nodes: [u32], mut out: [f64]) = "dom_poses"
+    /// The root rect, then the rect and pose of each box.
+    fn measure(root: u32, nodes: [u32], mut out: [f64]) = "dom_measure"
     /// Computed width and height for each node, or the rect's without a layout.
     fn sizes(nodes: [u32], mut out: [f64]) = "dom_sizes"
     /// For each leaving node: left, top, width, height, opacity, then a, b, c, d of its transform (Torph's `readDetached`).
@@ -37,10 +43,12 @@ pub extern service Dom {
     fn layout(text: u32, segments: [u32], mut out: [f64]) = "dom_layout"
     /// A rect for each letter of a box's text, whose ends are in `ends`, then the width in its style.
     fn letters(node: u32, ends: [u32], mut out: [f64]) = "dom_letters"
-    /// Font size, line height (NaN for "normal"), --torph-fade in px (NaN when unset), offset height,
-    /// 1 for ligatures, 1 for contextual alternates, 1 when right to left, 1 when a canvas can stand in for the font.
-    fn read(root: u32, mut out: [f64]) = "dom_read"
-    fn font(root: u32) -> u32 = "dom_font"
+    /// Font size, line height (NaN for "normal"), fade in px (NaN when unset), width, height,
+    /// and flags for ligatures, contextual alternates, RTL and canvas shaping. Returns the font
+    /// when shaping or slot ink will use it.
+    fn read(root: u32, ink: bool, mut out: [f64]) -> u32 = "dom_read"
+    fn rtl(root: u32) -> bool = "dom_rtl"
+    fn line_box_height(root: u32) -> f64 = "dom_line_box_height"
     /// Bit 1: `height: 1lh`; bit 2: `width: round(up, 1.5px, 1px)`.
     fn features() -> u32 = "dom_features"
 
@@ -119,7 +127,7 @@ pub service Text {
 pub layer Browser(root: u32): Text needs { Dom } {
     fn cut(text: str, words: bool) -> Vec<str> {
         let ends = Vec.filled<u32>(text.len(), 0)
-        let count = Dom.cut(root, std.bytes.of_str(text), words, mut ends).to_u64()
+        let count = Dom.cut(root, text, words, mut ends).to_u64()
         let out: Vec<str> = []
         let from: u64 = 0
         for i in 0..count {
@@ -129,7 +137,7 @@ pub layer Browser(root: u32): Text needs { Dom } {
         }
         out
     }
-    fn classes(text: str) -> u32 { Dom.classes(std.bytes.of_str(text)) }
-    fn joins(font: u32, a: str, b: str) -> bool { Dom.joins(font, std.bytes.of_str(a), std.bytes.of_str(b)) }
-    fn swaps(font: u32, left: str, mid: str, right: str) -> bool { Dom.swaps(font, std.bytes.of_str(left), std.bytes.of_str(mid), std.bytes.of_str(right)) }
+    fn classes(text: str) -> u32 { Dom.classes(text) }
+    fn joins(font: u32, a: str, b: str) -> bool { Dom.joins(font, a, b) }
+    fn swaps(font: u32, left: str, mid: str, right: str) -> bool { Dom.swaps(font, left, mid, right) }
 }

@@ -1,0 +1,237 @@
+namespace abran.ui.morph
+
+priv const DECIMAL_POW10: [f64; 23] = [
+    1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+    1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+]
+
+/// The std decimal grammar, including signed zero, infinities, and NaN.
+@overflow(wrap)
+priv fn morph_decimal(bytes: [u8]) -> Option<f64> {
+    let end = bytes.len()
+    if end == 0 { return .None }
+    let neg = bytes[0] == '-'
+    let sign: u64 = if neg { std.f64.SIGN } else { 0 }
+    let i: u64 = if neg || bytes[0] == '+' { 1 } else { 0 }
+    let start = i
+    let first = end
+    let sig: i64 = 0
+    let frac: i64 = 0
+    let dot = false
+    let any = false
+    let mant: u64 = 0
+    while i < end {
+        let c = bytes[i]
+        let d = c - '0'
+        if d <= 9 {
+            any = true
+            if dot { frac += 1 }
+            if d != 0 && first == end { first = i }
+            if first != end {
+                sig += 1
+                if sig <= 19 { mant = 10 * mant + d.to_u64() }
+            }
+        } else if c == '.' && !dot { dot = true }
+        else { break }
+        i += 1
+    }
+    if !any { return decimal_special(bytes[start..end], sign) }
+    let last = i
+    let exp: i64 = 0
+    if i < end && (bytes[i] | 32) == 'e' {
+        i += 1
+        let down = i < end && bytes[i] == '-'
+        if down || (i < end && bytes[i] == '+') { i += 1 }
+        if i == end { return .None }
+        while i < end {
+            let d = bytes[i] - '0'
+            if d > 9 { return .None }
+            if exp < 1000000000000 { exp = 10 * exp + d.to_i64() }
+            i += 1
+        }
+        if down { exp = -exp }
+    }
+    if i != end { return .None }
+    if sig == 0 { return .Some(std.f64.from_bits(sign)) }
+    exp -= frac
+    if sig <= 19 {
+        if exp == 0 { return .Some(std.f64.from_bits(mant.to_f64().to_bits() | sign)) }
+        if mant <= (1u64 << 53) && exp >= -22 && exp <= 22 {
+            let mag = if exp < 0 { mant.to_f64() / DECIMAL_POW10[(-exp).to_u64()] }
+                else { mant.to_f64() * DECIMAL_POW10[exp.to_u64()] }
+            return .Some(std.f64.from_bits(mag.to_bits() | sign))
+        }
+    }
+    .Some(std.f64.from_bits(decimal_exact(bytes[first..last], sig, exp, mant) | sign))
+}
+
+priv fn decimal_special(bytes: [u8], sign: u64) -> Option<f64> {
+    let word: [u8] = match bytes.len() {
+        3 => { if (bytes[0] | 32) == 'n' { "nan" } else { "inf" } }
+        8 => "infinity"
+        _ => { return .None }
+    }
+    for i in 0..word.len() {
+        if (bytes[i] | 32) != word[i] { return .None }
+    }
+    let bits = if word[0] == 'n' { std.f64.NAN.to_bits() } else { std.f64.INF }
+    .Some(std.f64.from_bits(bits | sign))
+}
+
+// Base-2^32 limbs for the rare path outside the single-rounding hardware range.
+@overflow(wrap)
+priv fn decimal_mul(mut words: Vec<u32>, m: u64, add: u64 = 0) {
+    let carry = add
+    for w in mut words {
+        let product = w.to_u64() * m + carry
+        w = product.to_u32()
+        carry = product >> 32
+    }
+    if carry != 0 { words.push(carry.to_u32()) }
+}
+
+priv fn decimal_mul5(mut words: Vec<u32>, count: i64) {
+    let i = count
+    while i >= 13 {
+        decimal_mul(mut words, 1220703125)
+        i -= 13
+    }
+    let m: u64 = 1
+    for _ in 0..i.to_u64() { m *= 5 }
+    if m != 1 { decimal_mul(mut words, m) }
+}
+
+@overflow(wrap)
+priv fn decimal_bits(words: [u32]) -> i64 {
+    (32 * words.len() - words[words.len() - 1].leading_zeros().to_u64()).to_i64()
+}
+
+@overflow(wrap)
+priv fn decimal_shl(mut words: Vec<u32>, count: i64) {
+    let by = count.to_u64()
+    if by == 0 { return }
+    let whole = by / 32
+    let tail = by % 32
+    let len = words.len()
+    for _ in 0..whole { words.push(0) }
+    if whole != 0 {
+        let i = len
+        while i > 0 {
+            i -= 1
+            words[i + whole] = words[i]
+        }
+        for j in 0..whole { words[j] = 0 }
+    }
+    if tail != 0 { decimal_mul(mut words, 1u64 << tail) }
+}
+
+@overflow(wrap)
+priv fn decimal_half(mut words: Vec<u32>) {
+    let i = words.len()
+    let carry: u32 = 0
+    while i > 0 {
+        i -= 1
+        let w = words[i]
+        words[i] = (w >> 1) | carry
+        carry = w << 31
+    }
+    if words[words.len() - 1] == 0 && words.len() > 1 { let _ = words.pop() ?? 0 }
+}
+
+@overflow(wrap)
+priv fn decimal_cmp(a: [u32], b: [u32]) -> i32 {
+    if b.len() > a.len() { return -1 }
+    if a.len() > b.len() { return 1 }
+    let i = a.len()
+    while i > 0 {
+        i -= 1
+        if a[i] != b[i] { return if a[i] > b[i] { 1 } else { -1 } }
+    }
+    0
+}
+
+@overflow(wrap)
+priv fn decimal_sub(mut a: Vec<u32>, b: [u32]) {
+    let borrow: u64 = 0
+    let i: u64 = 0
+    while i < b.len() || borrow != 0 {
+        let word = if i < b.len() { b[i].to_u64() } else { 0 }
+        let n = a[i].to_u64() - word - borrow
+        a[i] = n.to_u32()
+        borrow = n >> 63
+        i += 1
+    }
+    while a.len() > 1 && a[a.len() - 1] == 0 { let _ = a.pop() ?? 0 }
+}
+
+@cold @overflow(wrap)
+priv fn decimal_exact(digits: [u8], sig: i64, exp: i64, mant: u64) -> u64 {
+    let point = sig + exp
+    if point > 309 { return std.f64.INF }
+    if point < -323 { return 0 }
+    let n: Vec<u32> = [mant.to_u32()]
+    if mant >> 32 != 0 { n.push((mant >> 32).to_u32()) }
+    let sticky = false
+    let count = sig
+    if sig > 19 {
+        // Even 2^-1075 times a 54-bit integer needs fewer than 800 significant
+        // decimal digits. Discarded digits can break a tie but cannot cross it.
+        count = std.num.min(800i64, sig)
+        let seen: i64 = 0
+        let m: u64 = 1
+        let add: u64 = 0
+        for b in digits {
+            if b == '.' { continue }
+            if seen >= count {
+                sticky = sticky || b != '0'
+            } else if seen >= 19 {
+                m *= 10
+                add = 10 * add + (b - '0').to_u64()
+                if m == 1000000000 {
+                    decimal_mul(mut n, m, add)
+                    m = 1
+                    add = 0
+                }
+            }
+            seen += 1
+        }
+        if m != 1 { decimal_mul(mut n, m, add) }
+    }
+    let d: Vec<u32> = [1]
+    let power = point - count
+    if power > 0 { decimal_mul5(mut n, power) }
+    else { decimal_mul5(mut d, -power) }
+    let estimate = decimal_bits(n) - decimal_bits(d) + power
+    if estimate > 1024 { return std.f64.INF }
+    let q = std.num.max(-1074i64, estimate - 52)
+    if power > q { decimal_shl(mut n, power - q) }
+    else { decimal_shl(mut d, q - power) }
+    let shift = decimal_bits(n) - decimal_bits(d)
+    let bits: u64 = 0
+    if shift >= 0 {
+        decimal_shl(mut d, shift)
+        let bit = shift.to_u64()
+        loop {
+            if decimal_cmp(n, d) >= 0 {
+                decimal_sub(mut n, d)
+                bits |= 1u64 << bit
+            }
+            if bit == 0 { break }
+            decimal_half(mut d)
+            bit -= 1
+        }
+    }
+    if q > -1074 && bits < (1u64 << 52) {
+        q -= 1
+        bits <<= 1
+        decimal_shl(mut n, 1)
+        if decimal_cmp(n, d) >= 0 {
+            decimal_sub(mut n, d)
+            bits += 1
+        }
+    }
+    decimal_shl(mut n, 1)
+    let halfway = decimal_cmp(n, d)
+    if halfway > 0 || (halfway == 0 && (sticky || bits & 1 != 0)) { bits += 1 }
+    std.num.min(((q + 1074).to_u64() << 52) + bits, std.f64.INF)
+}

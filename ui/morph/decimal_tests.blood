@@ -1,0 +1,35 @@
+namespace abran.ui.morph
+
+test "decimal: grammar, signed zero and special values" {
+    for s in ["", ".", " 1", "1 ", "+", "-.", ".e1", "1e", "1e-", "1.2.3", "0x10", "nanny"] {
+        assert morph_decimal(s).is_none()
+    }
+    assert (morph_decimal("+.25E+1") ?? 0.0) == 2.5
+    assert (morph_decimal("-0.00e9999999999999999") ?? 1.0).to_bits() == std.f64.SIGN
+    assert (morph_decimal("2e-9999999999999999") ?? 1.0).to_bits() == 0
+    assert (morph_decimal("-InfInItY") ?? 0.0).to_bits() == (std.f64.SIGN | std.f64.INF)
+    assert (morph_decimal("+iNF") ?? 0.0).to_bits() == std.f64.INF
+    assert (morph_decimal("nAn") ?? 0.0).is_nan()
+}
+
+test "decimal: JavaScript binary64 rounding at the edges" {
+    let cases: Vec<(str, u64)> = [
+        ("9007199254740993", 0x4340_0000_0000_0000),
+        ("9007199254740995", 0x4340_0000_0000_0002),
+        ("1.00000000000000011102230246251565404236316680908203125", 0x3ff0_0000_0000_0000),
+        ("1.00000000000000011102230246251565404236316680908203126", 0x3ff0_0000_0000_0001),
+        ("2.4703282292062327e-324", 0),
+        ("2.4703282292062328e-324", 1),
+        ("2.2250738585072011e-308", 0x000f_ffff_ffff_ffff),
+        ("2.2250738585072012e-308", 0x0010_0000_0000_0000),
+        ("1.7976931348623158e308", 0x7fef_ffff_ffff_ffff),
+        ("1.7976931348623159e308", 0x7ff0_0000_0000_0000),
+        ("9e308", 0x7ff0_0000_0000_0000),
+    ]
+    for (s, expected) in cases { assert (morph_decimal(s) ?? -1.0).to_bits() == expected }
+    let midpoint = "1.00000000000000011102230246251565404236316680908203125"
+    for _ in 0..800 { midpoint.push("0") }
+    assert (morph_decimal(midpoint) ?? 0.0).to_bits() == 0x3ff0_0000_0000_0000
+    midpoint.push("1")
+    assert (morph_decimal(midpoint) ?? 0.0).to_bits() == 0x3ff0_0000_0000_0001
+}

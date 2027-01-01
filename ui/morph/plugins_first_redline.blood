@@ -82,7 +82,7 @@ priv fn redline_whole(p: Plugin, value: str, previous: [Segment], mut ids: Ids) 
     }
     old.push(move line)
     old_pieces.push((start, previous.len()))
-    let next = value.replace(" ", " ").split("\n")
+    let next = morph_split_ascii(value.replace(" ", " "), '\n')
     let pairs = redline_common(old, next)
     let partners = Vec.filled<Option<u64>>(next.len(), .None)
     let o0: u64 = 0
@@ -95,7 +95,7 @@ priv fn redline_whole(p: Plugin, value: str, previous: [Segment], mut ids: Ids) 
         n0 = n + 1
     }
     let out: Vec<Segment> = []
-    let lines = value.split("\n")
+    let lines = morph_split_ascii(value, '\n')
     for n in 0..lines.len() {
         let (start, end) = if partners[n] is .Some(o) { old_pieces[o] } else { (previous.len(), previous.len()) }
         let start = start

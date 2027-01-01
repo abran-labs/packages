@@ -44,19 +44,21 @@ priv fn options_plugin(line: str) -> Vec<str> {
     fields
 }
 
-priv fn options_number(parts: [str], i: u64, fallback: f64) -> f64 {
-    if i >= parts.len() { return fallback }
-    std.num.parse_f64(parts[i]) ?? fallback
+priv fn options_number(value: [u8], mut at: u64, fallback: f64) -> f64 {
+    while at < value.len() && std.text.is_ascii_space(value[at]) { at += 1 }
+    let start = at
+    while at < value.len() && !std.text.is_ascii_space(value[at]) { at += 1 }
+    morph_decimal(value[start..at]) ?? fallback
 }
 
 pub fn Options.parse(source: str) -> Options {
     let out = Options {}
-    for line in source.split("\n") {
-        let at = line.find("=") ?? line.len()
+    for line in morph_split_ascii(source, '\n') {
+        let at = std.text.find_byte_in(line, 0, line.len(), '=')
         if at == line.len() { continue }
         let value = line[at + 1..line.len()]
         match line[0..at] {
-            "duration" => { out.duration = std.num.parse_f64(value) ?? 400.0 }
+            "duration" => { out.duration = morph_decimal(value) ?? 400.0 }
             "ease" => {
                 out.ease = value.clone()
                 out.own_ease = true
@@ -67,12 +69,12 @@ pub fn Options.parse(source: str) -> Options {
             "will-change" => { out.will_change = value == "1" }
             "debug" => { out.debug = value == "1" }
             "spring" => {
-                let p = std.text.split_whitespace(value)
+                let at: u64 = 0
                 out.spring = .Some(Spring {
-                    stiffness: options_number(p, 0, 100.0),
-                    damping: options_number(p, 1, 10.0),
-                    mass: options_number(p, 2, 1.0),
-                    precision: options_number(p, 3, 0.001),
+                    stiffness: options_number(value, mut at, 100.0),
+                    damping: options_number(value, mut at, 10.0),
+                    mass: options_number(value, mut at, 1.0),
+                    precision: options_number(value, mut at, 0.001),
                 })
             }
             "plugin" => { out.plugin_key.push(options_plugin(value)) }
@@ -114,5 +116,5 @@ pub fn Options.resolve(mut o: Options, plugins: [Plugin]) needs { Dom } {
         o.duration = duration
         o.ease = ease
     }
-    if !Dom.easing(std.bytes.of_str(o.ease)) { o.ease = OPTIONS_EASE }
+    if !Dom.easing(o.ease) { o.ease = OPTIONS_EASE }
 }

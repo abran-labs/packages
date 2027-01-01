@@ -101,7 +101,7 @@ priv fn flap_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
 priv fn lookalike(args: [str]) -> Plugin {
     let families: Vec<str> = if args.len() == 0 {
         ["OQØ0Dθo°", "Il1|!iíjJ", "S5$$sz2Z", "B83&Ee", "A4ΛVvuUnm", "G6bCc(", "T7Yy+t", "g9qpPR", "a@d", "hkKXx", "rfF", "wWM"]
-    } else if args[0].is_empty() { [] } else { args[0].split("\n") }
+    } else if args[0].is_empty() { [] } else { morph_split_ascii(args[0], '\n') }
     Plugin {
         name: "lookalike", words: families, numbers: [first_number(args, 1, 45.0)],
         claim: .Some(first_yes), touches: .None, token: .None, segment: .Some(first_places), splits: false,
