@@ -789,7 +789,6 @@ function installMorph(wasmUrl, css) {
           shadow.adoptedStyleSheets = [sheet];
           const root = document.createElement("span");
           if (el.hasAttribute("dir")) root.setAttribute("dir", el.getAttribute("dir"));
-          root.setAttribute(prefix + "root", "");
           root.textContent = text;
           shadow.replaceChildren(root);
           const id = dom.nodes.add(root);
