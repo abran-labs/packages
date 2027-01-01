@@ -4,7 +4,10 @@ namespace abran.ui.morph
 pub fn Ids.new() -> Ids { Ids { used: Set.new(), counters: Map.new() } }
 
 /// For a new value: forgets what is used, and goes on counting.
-pub fn Ids.reset(mut ids: Ids) { ids.used.clear() }
+pub fn Ids.reset(mut ids: Ids) {
+    ids.used.clear()
+    ids.latest.clear()
+}
 
 pub fn Ids.reserve(mut ids: Ids, id: str) { let _ = ids.used.insert(id.clone()) }
 
@@ -119,14 +122,32 @@ priv fn segment_space(mut ids: Ids, offset: u64, newline: bool) -> Segment {
     else { Segment { id: ids.take("space-$offset"), string: "\u{a0}" } }
 }
 
-priv fn segment_plugin(plugin: Plugin, ctx: SegmentCtx, mut ids: Ids, mut out: Vec<Segment>) {
+priv fn segment_latest(mut ids: Ids, index: u64, plugin: Plugin, pieces: [Segment]) {
+    for k in 0..pieces.len() {
+        let kind = pieces[pieces.len() - k - 1].kind
+        if kind != "" && box_hooks(plugin.kinds, kind).is_some() {
+            for i in 0..ids.latest.len() {
+                if ids.latest[i].0 == index {
+                    ids.latest[i].1 = kind.clone()
+                    return
+                }
+            }
+            ids.latest.push((index, kind.clone()))
+            return
+        }
+    }
+}
+
+priv fn segment_plugin(plugin: Plugin, index: u64, ctx: SegmentCtx, mut ids: Ids, mut out: Vec<Segment>) {
     if plugin.segment is .Some(hook) {
         let name = if plugin.name.is_empty() { "\0" } else { plugin.name.clone() }
         let before = std.mem.replace(mut ids.plugin, move name)
         // Stored callbacks may return a borrow; own the pieces directly in the output.
         let pieces = hook(plugin, ctx, mut ids)
+        let start = out.len()
         out.reserve(pieces.len())
         for piece in pieces { out.push(piece.clone()) }
+        segment_latest(mut ids, index, plugin, out[start..out.len()])
         ids.plugin = move before
     }
 }
@@ -169,7 +190,7 @@ priv fn segment_expand_word(mut word: str, start: u64, plugins: [Plugin], decima
     if start == out.len() { return }
     if segment_claim(plugins, word) is .Some(p) {
         out.truncate(start)
-        segment_plugin(plugins[p], SegmentCtx { word: std.mem.take(mut word), decimal: decimal.clone() }, mut ids, mut out)
+        segment_plugin(plugins[p], p, SegmentCtx { word: std.mem.take(mut word), decimal: decimal.clone() }, mut ids, mut out)
     } else {
         word.clear()
     }

@@ -88,13 +88,16 @@ priv fn render_clip(u: EngineUnit, plugins: [Plugin], font: u32, style: [f64], s
 }
 
 priv fn render_segments(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, cursor: Option<u64>) -> Diff needs { Text } {
-    for p in plugins {
+    for i in 0..plugins.len() {
+        let p = plugins[i]
         if p.whole is .Some(whole) {
             ids.reset()
             for s in u.previous { ids.reserve(s.id) }
             ids.plugin = p.name.clone()
             if whole(p, value, u.previous, mut ids) is .Some(segments) {
-                return Diff { segments: segments.clone(), splits: [] }
+                let owned = segments.clone()
+                segment_latest(mut ids, i, p, owned)
+                return Diff { segments: move owned, splits: [] }
             }
             break
         }
@@ -109,7 +112,10 @@ priv fn render_segments(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: s
 pub fn EngineUnit.begin(mut u: EngineUnit, plugins: [Plugin], update: EngineUpdate) -> bool needs { Dom } {
     let value = update.value
     if !update.frame {
-        if !u.initial && value == u.data { return false }
+        if value == u.data {
+            if u.initial && !u.disabled(Dom.state()) { u.prepare() }
+            return false
+        }
         u.data = value.clone()
         u.stop_tween()
         let state = Dom.state()
@@ -328,10 +334,7 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
             if u.latest.is_empty() {
                 for p in plugins { u.latest.push(if p.name == "odometer" { "wheel-up" } else { "" }) }
             }
-            for s in w.diffed {
-                let kind = box_kind(s)
-                if box_owner(plugins, kind) is .Some(i) { u.latest[i] = kind }
-            }
+            for (i, kind) in ids.latest { u.latest[i] = kind.clone() }
         }
         1 => {
             if !w.frames.is_empty() {

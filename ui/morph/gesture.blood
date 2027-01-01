@@ -165,7 +165,12 @@ priv fn gesture_context(u: EngineUnit, w: RenderWork, b: BoxNode, side: GestureS
             }
         }
     }
-    let (line, place) = gesture_place(w.segments, id)
+    let (_, place) = gesture_place(w.segments, id)
+    let line: u64 = 0
+    for child in u.boxes {
+        if child.node == b.node { break }
+        if child.segment.string == "\n" { line += 1 }
+    }
     Ctx {
         kind, text: b.ink.clone(), was: gesture_text(w.was, id), delta, from, mover_from,
         line_height: w.height, clear: w.height + w.clip.growth,
@@ -230,17 +235,11 @@ priv fn gesture_move(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice
                 let motion = slide(ctx.delta, ctx.from ?? Pose {}, false, u.options.duration, u.options.ease)
                 u.apply(mut id, b, ctx, motion, ActionApply { moving: true, shift: true })
             }
-            .Exit => {
-                if b.lingering { u.leave(b.node) }
-                else {
-                    // Decorations also get a chance to write, as they do after Torph's fallback.
-                    let token = u.job(mut id, 0, .OwnLeave(b.node))
-                    Dom.after(0.0, token)
-                }
-            }
+            .Exit => {}
         }
     }
     gesture_decorate(mut u, plugins, mut id, mut dice, mut w, b, ctx, side, ActionApply { carry_box, shift: true })
+    if !moved && side == .Exit { u.leave(b.node) }
 }
 
 priv fn gesture_run(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice: Dice, mut w: RenderWork, run: GestureRun, side: GestureSide) needs { Dom } {
