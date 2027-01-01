@@ -47,7 +47,8 @@ priv const STYLES: str = r#":root {
   --ui-elevation-floating: 0 -0.5px 0 0 #ffffff0f, 0 0 0 0.5px #ffffff29, 0 4px 8px 0 #0000004d, 0 8px 16px 0 #0000004d;
   --ui-elevation-overlay: 0 -0.5px 0 0 #ffffff0f, 0 0 0 0.5px #ffffff29, 0 8px 16px 0 #0000004d, 0 16px 32px 0 #0000004d;
 
-  --ui-font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  /* Not "Inter": Grammarly adds its own font by that name to every page, which swaps the text after each refresh. */
+  --ui-font-sans: "Abran Inter", ui-sans-serif, system-ui, sans-serif;
   --ui-font-mono: OpenMono, "OpenMono Menlo", "OpenMono Consolas", "OpenMono Courier", ui-monospace, monospace;
 
   --ui-radius-surface: 0;
