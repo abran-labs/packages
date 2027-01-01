@@ -1,0 +1,95 @@
+namespace abran.ui
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct LiveStatsProps { pub labels: Vec<str>, pub values: Vec<str>, pub url: str }
+
+@derive(Eq, Show)
+pub struct LiveStatsState {
+    pub p: LiveStatsProps
+    /// The values before the last change, while the digits roll.
+    pub old: Vec<str> = []
+    pub turn: u64 = 0
+    pub visible: bool = true
+}
+
+@derive(Eq, Show)
+pub enum LiveStatsMsg { Ask, Got(str), Failed, Rest, Visible(bool) }
+
+/// One value per line, in the order of the labels. Anything else changes nothing.
+pub fn LiveStatsState.take(mut s: LiveStatsState, text: str) {
+    let next = [line.trim().clone() for line in text.trim().lines()]
+    if next.len() != s.p.values.len() || next == s.p.values { return }
+    for value in next { if value.is_empty() { return } }
+    s.old = std.mem.replace(mut s.p.values, move next)
+    s.turn += 1
+}
+
+priv fn live_stats_init(move p: LiveStatsProps) -> LiveStatsState { LiveStatsState { p: move p } }
+
+priv fn live_stats_draw(s: LiveStatsState, mut v: web.View<LiveStatsMsg>) {
+    for i in 0..s.p.labels.len() {
+        v.div { v =>
+            v.dt(class: "ui-label") { v => v.text(s.p.labels[i]) }
+            v.dd { v => if i < s.old.len() && s.old[i] != s.p.values[i] { rolling(mut v, s.old[i], s.p.values[i], s.turn) } else { v.text(s.p.values[i]) } }
+        }
+    }
+}
+
+/// Compared from the end, so the ones stay the ones. Only what changed rolls.
+priv fn rolling(mut v: web.View<LiveStatsMsg>, old: str, new: str, turn: u64) {
+    let was = [std.text.from_scalar(c) for c in old.chars()]
+    let now = [std.text.from_scalar(c) for c in new.chars()]
+    v.span(class: "ui-visually-hidden") { v => v.text(new) }
+    v.span(class: "ui-roll", decorative: true) { v =>
+        for i in 0..now.len() {
+            let back = now.len() - i
+            let before = if back <= was.len() { was[was.len() - back].clone() } else { "" }
+            let same = before == now[i]
+            // A new key starts the animation again.
+            let key = if same { "$back" } else { "$back-$turn" }
+            if same { v.span(key: key) { v => v.text(now[i]) } } else {
+                v.span(key: key, class: "ui-roll__place") { v =>
+                    // An empty one has no baseline, and would push the line down.
+                    if !before.is_empty() { v.span(class: "ui-roll__old") { v => v.text(before) } }
+                    v.span(class: "ui-roll__new") { v => v.text(now[i]) }
+                }
+            }
+        }
+    }
+}
+
+priv fn live_stats_on(mut s: LiveStatsState, move msg: LiveStatsMsg, mut c: web.Cmds<LiveStatsMsg>) {
+    match move msg {
+        .Ask => { c.skip_draw(); let _ = c.fetch(web.Request.get(s.p.url)) },
+        .Got(text) => s.take(text),
+        .Failed => c.skip_draw(),
+        .Rest => s.old = [],
+        .Visible(on) => {
+            c.skip_draw()
+            if on && !s.visible { let _ = c.fetch(web.Request.get(s.p.url)) }
+            s.visible = on
+        },
+    }
+}
+
+priv fn live_stats_listen(s: LiveStatsState, mut sub: web.Subs<LiveStatsMsg>) {
+    sub.visible { on => .Visible(on) }
+    sub.responses { _id, move reply => match move reply {
+        .Ok(r) => if r.status == 200 { .Got(r.text()) } else { .Failed },
+        .Err(_) => .Failed,
+    } }
+    if s.visible { sub.every("ask", std.time.seconds(30), .Ask) }
+    // Back to plain text, which can be selected.
+    if !s.old.is_empty() { sub.after("rest-${s.turn}", std.time.millis(700), .Rest) }
+}
+
+pub fn live_stats_app() -> web.App<LiveStatsState, LiveStatsMsg, LiveStatsProps> {
+    web.App.from("ui-live-stats", live_stats_init, live_stats_draw, live_stats_on).listen(live_stats_listen)
+}
+
+/// `stats` that keep up while the page is open. `url` is a text file of the site with one value per line,
+/// in the order of `items`. Mount `live_stats_app` in `bw_call`.
+pub fn live_stats<M: std.Storable>(mut v: web.View<M>, items: [(str, str)], url: str, wasm: str) {
+    let p = LiveStatsProps { labels: [item.0.clone() for item in items], values: [item.1.clone() for item in items], url: url.clone() }
+    v.mount(live_stats_app().with(move p), tag: "dl", class: "ui-stats", src: wasm)
+}

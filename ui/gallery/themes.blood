@@ -68,6 +68,7 @@ priv fn app() -> web.App<Props, Msg, Props> { web.App.from("gallery", init, draw
 priv fn mounts(mut m: web.Mounts) {
     abran.ui.mounts(mut m)
     m.mount_prod(app())
+    m.mount_prod(morph_app())
 }
 
 @export("bw_call")

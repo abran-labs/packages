@@ -13,4 +13,5 @@ pub fn shell_mounts(mut m: web.Mounts) {
 pub fn mounts(mut m: web.Mounts) {
     shell_mounts(mut m)
     m.mount_prod(copy_app())
+    m.mount_prod(live_stats_app())
 }

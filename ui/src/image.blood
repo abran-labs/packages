@@ -1,0 +1,42 @@
+namespace abran.ui
+
+/// A picture in every width and format it has. `script/media.blood` makes the files and writes these.
+@derive(Eq, Show)
+pub struct Image {
+    /// The largest one, for what reads only one address.
+    pub src: str
+    /// The addresses and their widths, as in `srcset`.
+    pub avif: str
+    pub webp: str
+    /// The size of the largest one, so the page keeps its place.
+    pub width: u32
+    pub height: u32
+}
+
+pub struct ImageOptions {
+    /// How wide the picture is on the page, as in the `sizes` of HTML. The browser picks the file by it.
+    pub sizes: str = "100vw"
+    /// Waits until the visitor is close. For pictures that are out of view at first.
+    pub lazy: bool = false
+}
+
+/// `alt` says what the picture shows, for people who can't see it. Leave it empty for decoration.
+pub fn image<M: std.Storable>(mut v: web.View<M>, picture: Image, alt: str, o: ImageOptions = ImageOptions {}) {
+    v.el("picture", class: "ui-image") { v =>
+        v.el("source") { v =>
+            v.attr("type", "image/avif")
+            v.attr("sizes", o.sizes)
+            v.attr("srcset", picture.avif)
+        }
+        v.el("img") { v =>
+            v.attr("alt", alt)
+            v.attr("width", "${picture.width}")
+            v.attr("height", "${picture.height}")
+            v.attr("loading", if o.lazy { "lazy" } else { "eager" })
+            v.attr("decoding", if o.lazy { "async" } else { "sync" })
+            v.attr("sizes", o.sizes)
+            v.attr("srcset", picture.webp)
+            v.attr("src", picture.src)
+        }
+    }
+}

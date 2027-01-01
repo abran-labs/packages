@@ -27,6 +27,9 @@ priv fn surfaces(path: str, wasm: str, mut v: web.View<()>) {
             abran.ui.panel_section(mut v) { v => v.text("Sections are divided by the same 1px line. Nothing is filled, so the stars show through.") }
         }
     }
+    group(mut v, "Live stats") { v =>
+        abran.ui.panel(mut v) { v => abran.ui.live_stats(mut v, [("Visits", "55.6M"), ("Favorites", "197.3K"), ("Playing", "276")], "/live-stats.txt", wasm) }
+    }
     group(mut v, "Linked panels") { v =>
         abran.ui.panel_grid(mut v) { v =>
             for name in ["Quickstart", "Themes", "Components"] { abran.ui.panel_link(mut v, "#surfaces") { v => v.text(name) } }
@@ -40,6 +43,9 @@ priv fn surfaces(path: str, wasm: str, mut v: web.View<()>) {
         }
     }
     group(mut v, "Code") { v => code_blocks(wasm, mut v) }
+    group(mut v, "Responsive image") { v =>
+        abran.ui.image(mut v, media.BANNER, "AbranLabs UI: one look for every AbranLabs website.", sizes: "min(1064px, 100vw - 32px)", lazy: true)
+    }
     group(mut v, "Side navigation") { v =>
         let groups = [
             abran.ui.LinkGroup { links: [abran.ui.Link.new("Intro", path), abran.ui.Link.new("Install", "${path}#install")] },

@@ -1,0 +1,304 @@
+namespace abran.ui.morph
+
+pub struct BoxNode {
+    pub node: u32
+    pub mover: u32
+    pub segment: Segment
+    pub ink: str = ""
+    pub exiting: bool = false
+    pub lingering: bool = false
+    pub spent: bool = false
+    pub moving: u32 = 0
+}
+
+pub fn box_kind(s: Segment) -> str {
+    if s.kind == "" { "text" } else { s.kind.clone() }
+}
+
+pub fn box_hooks(hooks: [(str, Hooks)], kind: str) -> Option<u64> {
+    for i in 0..hooks.len() {
+        if hooks[i].0 == kind { return .Some(i) }
+    }
+    .None
+}
+
+pub fn box_owner(plugins: [Plugin], kind: str) -> Option<u64> {
+    for j in 0..plugins.len() {
+        let i = plugins.len() - j - 1
+        if box_hooks(plugins[i].kinds, kind).is_some() { return .Some(i) }
+    }
+    .None
+}
+
+pub fn box_slot(plugins: [Plugin], s: Segment) -> bool {
+    if s.string == "\n" { return false }
+    let kind = box_kind(s)
+    if kind == "text" {
+        for p in plugins {
+            if box_hooks(p.animate, kind) is .Some(i) {
+                if p.animate[i].1.slot { return true }
+            }
+        }
+    } else if box_owner(plugins, kind) is .Some(i) {
+        if box_hooks(plugins[i].kinds, kind) is .Some(j) {
+            return plugins[i].kinds[j].1.slot
+        }
+    }
+    false
+}
+
+pub fn box_attr(node: u32, name: str, value: str = "") needs { Dom } {
+    Dom.attr(node, name, value)
+}
+
+pub fn box_no_attr(node: u32, name: str) needs { Dom } {
+    Dom.no_attr(node, name)
+}
+
+pub fn box_style(node: u32, name: str, text: str, args: [f64] = []) needs { Dom } {
+    Dom.style(node, name, text, args)
+}
+
+pub fn box_text(node: u32, text: str) needs { Dom } {
+    Dom.text(node, text)
+}
+
+pub fn BoxNode.sync(mut b: BoxNode, plugins: [Plugin], s: Segment) needs { Dom } {
+    if s.string == "\n" { return }
+    if s.kind != b.segment.kind {
+        if s.kind == "" { box_no_attr(b.node, "ui-morph-kind") }
+        else { box_attr(b.node, "ui-morph-kind", s.kind) }
+    }
+    if box_slot(plugins, s) {
+        if b.mover == b.node {
+            box_attr(b.node, "ui-morph-slot")
+            box_text(b.node, "")
+            b.mover = Dom.make()
+            Dom.insert(b.node, b.mover, 0)
+            b.ink = ""
+        }
+    } else if b.mover != b.node {
+        Dom.remove(b.mover)
+        b.mover = b.node
+        box_no_attr(b.node, "ui-morph-slot")
+        b.ink = ""
+    }
+    if b.ink != s.string {
+        box_text(b.mover, s.string)
+        b.ink = s.string.clone()
+    }
+}
+
+pub fn BoxNode.make(plugins: [Plugin], s: Segment) -> BoxNode needs { Dom } {
+    let node = Dom.make_item(s.string == "\n", s.id)
+    let b = BoxNode { node, mover: node, segment: Segment { id: "", string: "" } }
+    b.sync(plugins, s)
+    b.segment = s.clone()
+    b
+}
+
+pub fn BoxNode.remove(b: BoxNode) needs { Dom } {
+    if b.node == 0 { return }
+    if b.mover != b.node { Dom.remove(b.mover) }
+    Dom.remove(b.node)
+}
+
+pub fn box_reconcile(root: u32, mut boxes: Vec<BoxNode>, plugins: [Plugin], segments: [Segment]) needs { Dom } {
+    let cursor: u64 = 0
+    for s in segments {
+        while cursor < boxes.len() && boxes[cursor].exiting { cursor += 1 }
+        let found = boxes.len()
+        for i in cursor..boxes.len() {
+            if !boxes[i].exiting && boxes[i].segment.id == s.id {
+                found = i
+                break
+            }
+        }
+        if found < boxes.len() {
+            if (boxes[found].segment.string == "\n") != (s.string == "\n") {
+                if boxes.try_remove(found) is .Some(b) { b.remove() }
+                found = boxes.len()
+                while cursor < boxes.len() && boxes[cursor].exiting { cursor += 1 }
+            } else {
+                box_style(boxes[found].node, "transform-origin", "")
+                boxes[found].sync(plugins, s)
+                boxes[found].segment = s.clone()
+            }
+        }
+        if found != cursor || found == boxes.len() {
+            let b = if found < boxes.len() {
+                boxes.remove(found) ?? BoxNode.make(plugins, s)
+            } else { BoxNode.make(plugins, s) }
+            let before = if cursor < boxes.len() { boxes[cursor].node } else { 0 }
+            Dom.insert(root, b.node, before)
+            boxes.insert(cursor, move b) ?? ()
+        }
+        cursor += 1
+    }
+}
+
+pub fn box_rest(text: str, measure: bool = false) -> u32 needs { Dom } { Dom.make_rest(text, measure) }
+
+/// Restore the value's spaces by UTF-16 position; no-break spaces in the boxes inhibit kerning.
+pub fn box_spaced(drawn: str, value: str) -> str {
+    if !drawn.contains(" ") { return drawn.clone() }
+    if std.text.utf16_count(drawn) != std.text.utf16_count(value) { return drawn.replace(" ", " ") }
+    let out: str = ""
+    let at: u64 = 0
+    let to: u64 = 0
+    let skip = false
+    while at < drawn.len() {
+        let d = std.text.decode_char(drawn, at)
+        if d.c == 160 {
+            if skip { out.push(" ") }
+            else {
+                let v = std.text.decode_char(value, to)
+                if v.c > 65535 { out.push(" ") }
+                else { out.push(value[to..to + v.len]) }
+            }
+        } else {
+            out.push(drawn[at..at + d.len])
+        }
+        let steps: u64 = if d.c > 65535 { 2 } else { 1 }
+        for i in 0..steps {
+            if skip {
+                to += std.text.decode_char(value, to).len
+                skip = false
+            } else {
+                let v = std.text.decode_char(value, to)
+                if v.c > 65535 { skip = true }
+                else { to += v.len }
+            }
+        }
+        at += d.len
+    }
+    out
+}
+
+pub struct BoxLayout {
+    pub axes: Axes
+    pub rtl: bool
+    pub rects: Vec<Option<Rect>>
+}
+
+pub fn box_rect(raw: [f64], at: u64) -> Rect {
+    Rect { x: raw[at], y: raw[at + 1], w: raw[at + 2], h: raw[at + 3] }
+}
+
+pub fn box_layout(text: u32, segments: [Segment]) -> BoxLayout needs { Dom } {
+    let runs: Vec<u32> = []
+    let line: u32 = 0
+    let offset: u32 = 0
+    for s in segments {
+        runs.push(line)
+        runs.push(offset)
+        if s.string == "\n" {
+            runs.push(offset)
+            line += 1
+            offset = 0
+        } else {
+            offset += std.text.utf16_count(s.string).to_u32()
+            runs.push(offset)
+        }
+    }
+    let raw = Vec.filled<f64>(5 + 4 * segments.len(), 0.0)
+    Dom.layout(text, runs, mut raw)
+    let rects: Vec<Option<Rect>> = []
+    for i in 0..segments.len() {
+        rects.push(if segments[i].string == "\n" || raw[5 + 4 * i].is_nan() {
+            .None
+        } else { .Some(box_rect(raw, 5 + 4 * i)) })
+    }
+    BoxLayout { axes: Axes { a: raw[0], b: raw[1], c: raw[2], d: raw[3] }, rtl: raw[4] != 0.0, rects }
+}
+
+pub fn box_fit(nodes: [u32], layout: BoxLayout) needs { Dom } {
+    let sizes = fit(layout.rects, layout.axes, layout.rtl)
+    let widths = Vec.with_capacity<f64>(sizes.len())
+    for size in sizes { widths.push(size ?? std.f64.NAN) }
+    Dom.widths(nodes, widths)
+}
+
+pub fn box_nodes(boxes: [BoxNode], breaks: bool) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for b in boxes {
+        if !b.exiting && (breaks || b.segment.string != "\n") { out.push(b.node) }
+    }
+    out
+}
+
+pub fn box_index(boxes: [BoxNode], node: u32) -> Option<u64> {
+    for i in 0..boxes.len() {
+        if boxes[i].node == node { return .Some(i) }
+    }
+    .None
+}
+
+pub struct BoxMeasure {
+    pub id: str
+    pub rect: Rect
+    pub pose: Pose
+}
+
+pub fn box_measure(root: u32, boxes: [BoxNode], nodes: [u32], axes: Axes) -> Vec<BoxMeasure> needs { Dom } {
+    if nodes.is_empty() { return [] }
+    let raw = Vec.filled<f64>(4 + nodes.len() * 7, 0.0)
+    Dom.measure(root, nodes, mut raw)
+    let base = box_rect(raw, 0)
+    let base = axes.place(base) ?? base
+    let out: Vec<BoxMeasure> = []
+    for i in 0..nodes.len() {
+        if box_index(boxes, nodes[i]) is .Some(k) {
+            let at = 4 + i * 7
+            let rect = box_rect(raw, at)
+            let rect = axes.place(rect) ?? rect
+            let pose = Pose { tx: raw[at + 4], ty: raw[at + 5], opacity: raw[at + 6] }
+            out.push(BoxMeasure {
+                id: boxes[k].segment.id.clone(),
+                rect: Rect { x: rect.x - base.x - pose.tx, y: rect.y - base.y - pose.ty, w: rect.w, h: rect.h },
+                pose,
+            })
+        }
+    }
+    out
+}
+
+pub fn box_lookup(measures: [BoxMeasure], id: str) -> Option<u64> {
+    for i in 0..measures.len() {
+        if measures[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn box_delta(before: [BoxMeasure], after: [BoxMeasure], id: str) -> Point {
+    if box_lookup(before, id) is .Some(a) {
+        if box_lookup(after, id) is .Some(b) {
+            return Point { x: before[a].rect.x - after[b].rect.x, y: before[a].rect.y - after[b].rect.y }
+        }
+    }
+    Point {}
+}
+
+pub fn box_detached(root: u32, nodes: [u32]) -> Vec<f64> needs { Dom } {
+    let raw = Vec.filled<f64>(9 * nodes.len(), 0.0)
+    if !nodes.is_empty() { Dom.detached(root, nodes, mut raw) }
+    raw
+}
+
+pub fn box_detach(mut boxes: Vec<BoxNode>, nodes: [u32], raw: [f64], cancel: bool) needs { Dom } {
+    if cancel {
+        for n in nodes { Dom.cancel_all(n) }
+    }
+    for i in 0..nodes.len() {
+        let .Some(k) = box_index(boxes, nodes[i]) else { continue }
+        let n = nodes[i]
+        if boxes[k].segment.string == "\n" {
+            if boxes.try_remove(k) is .Some(b) { b.remove() }
+            continue
+        }
+        let at = 9 * i
+        boxes[k].exiting = true
+        let matrix = raw[at + 5] != 1.0 || raw[at + 6] != 0.0 || raw[at + 7] != 0.0 || raw[at + 8] != 1.0
+        Dom.pin(n, raw[at..at + 9], matrix)
+    }
+}

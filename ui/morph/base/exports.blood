@@ -1,0 +1,36 @@
+namespace abran.ui.morph.base
+
+@export("morph_start")
+pub fn morph_start(seed: u32) -> u64 {
+    abran.ui.morph.engine_start(seed)
+}
+
+@export("morph_open")
+pub fn morph_open(h: u64, root: u32, options: [u8], text: [u8]) needs { abran.ui.morph.Dom } {
+    abran.ui.morph.engine_open(h, root, options, text, abran.ui.morph.classic_plugin)
+}
+
+@export("morph_configure")
+pub fn morph_configure(h: u64, root: u32, options: [u8]) needs { abran.ui.morph.Dom } {
+    abran.ui.morph.engine_configure(h, root, options, abran.ui.morph.classic_plugin)
+}
+
+@export("morph_update")
+pub fn morph_update(h: u64, root: u32, text: [u8], cursor: i32) {
+    abran.ui.morph.engine_update(h, root, text, cursor)
+}
+
+@export("morph_flush")
+pub fn morph_flush(h: u64) needs { abran.ui.morph.Dom } {
+    abran.ui.morph.engine_run(h, abran.ui.morph.classic_plugin)
+}
+
+@export("morph_wake")
+pub fn morph_wake(h: u64, token: u32, now: f64) needs { abran.ui.morph.Dom } {
+    abran.ui.morph.engine_wake(h, token, now, abran.ui.morph.classic_plugin)
+}
+
+@export("morph_close")
+pub fn morph_close(h: u64, root: u32) needs { abran.ui.morph.Dom } {
+    abran.ui.morph.engine_close(h, root, abran.ui.morph.classic_plugin)
+}
