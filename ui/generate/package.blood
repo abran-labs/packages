@@ -1,8 +1,8 @@
-/// Checks `themes/` and writes the stylesheet, themes and fonts into `src/generated/` as Blood.
+/// Checks themes and embeds styles, fonts, scripts and WebAssembly into `src/generated/`.
 Package {
     name: "abran.ui.generate"
     entry: "abran.ui.generate.main"
-    caps: [.Fs, .Stdio]
+    caps: [.Fs, .Process, .Stdio]
     test_caps: [.Fs]
     deps: [
         Dep { name: "color", source: .Blood }

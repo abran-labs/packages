@@ -40,6 +40,10 @@ jobs:
       - run: blood check
       - run: blood lint
       - run: blood test
+      - name: Compile the text morph engine
+        run: |
+          mkdir -p target
+          blood build abran.ui.morph.morph_start -o target/morph.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
       - name: Build the UI demo
         run: |
           mkdir -p target
