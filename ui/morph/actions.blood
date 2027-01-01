@@ -65,6 +65,7 @@ pub struct ActionBeats {
     pub beats: Vec<Beat>
     pub index: u64 = 0
     pub node: u32
+    pub box_node: u32
     pub carry_pose: bool
     pub delta: Point
 }
@@ -81,7 +82,7 @@ pub enum ActionWake {
     Settle
     Container
     CloseUp
-    Tween(Step, bool)
+    Tween(str, bool)
     OwnLeave(u32)
     Play { animation: u32, remove: u32, ghost: u32, hurry: f64 }
     Text(u32, str)
@@ -174,7 +175,7 @@ pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, mo
                 let a = action_play(node, play, pose, delta)
                 if a != 0 {
                     let remove = if play.removes { b.node } else { 0 }
-                    prev = u.job(mut id, group, .Play { animation: a, remove, ghost: 0, hurry: 0.0 })
+                    prev = u.job(mut id, if play.waited { group } else { 0 }, .Play { animation: a, remove, ghost: 0, hurry: 0.0 })
                     Dom.settled([a], prev)
                 }
             }
@@ -186,14 +187,14 @@ pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, mo
                 for (name, css) in styles { box_style(ghost, name, css.text, css.args) }
                 let a = action_play(ghost, play, false, Point {})
                 if a != 0 {
-                    prev = u.job(mut id, group, .Play { animation: a, remove: 0, ghost, hurry: 0.0 })
+                    prev = u.job(mut id, if play.waited { group } else { 0 }, .Play { animation: a, remove: 0, ghost, hurry: 0.0 })
                     Dom.settled([a], prev)
                 } else { Dom.remove(ghost) }
             }
             .Beats(target, beats) => {
                 let node = action_target(u.root, b, target)
                 action_beat(mut u, mut id, group, ActionBeats {
-                    beats: beats.clone(), node, carry_pose: node != b.node || flags.carry_box,
+                    beats: beats.clone(), node, box_node: b.node, carry_pose: node != b.node || flags.carry_box,
                     delta: if flags.shift && node == b.node { ctx.delta } else { Point {} },
                 })
             }
@@ -243,9 +244,14 @@ pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, mo
     }
 }
 
-priv fn action_beat(mut u: EngineUnit, mut id: u32, group: u32, move steps: ActionBeats) needs { Dom } {
+priv fn action_beat(mut u: EngineUnit, mut id: u32, group: u32, move steps: ActionBeats, deferred: bool = false) needs { Dom } {
     while steps.index < steps.beats.len() {
         let beat = steps.beats[steps.index]
+        if beat.deferred && !deferred {
+            let token = u.job(mut id, group, .Beats(move steps, 0))
+            Dom.settled([], token)
+            return
+        }
         if beat.text is .Some(s) { action_text(mut u, steps.node, s) }
         if beat.play is .Some(p) {
             let a = action_play(steps.node, p, steps.carry_pose, steps.delta)
@@ -301,8 +307,10 @@ pub fn EngineUnit.abort_actions(mut u: EngineUnit, all: bool) needs { Dom } {
                 }
             }
             .Beats(_, a) => {
-                Dom.cancel(a)
-                Dom.release(a)
+                if a != 0 {
+                    Dom.cancel(a)
+                    Dom.release(a)
+                }
                 remove = true
             }
             .Scramble(_) | .Text(_, _) | .CloseUp | .Settle => { remove = true }
@@ -329,12 +337,18 @@ pub fn EngineUnit.action_wake(mut u: EngineUnit, mut id: u32, mut dice: Dice, mo
         }
         .Text(node, s) => { action_text(mut u, node, s) }
         .Beats(steps, a) => {
-            let beat = steps.beats[steps.index]
-            if beat.then is .Some(s) { action_text(mut u, steps.node, s) }
-            if beat.cancel { Dom.cancel(a) }
-            Dom.release(a)
-            steps.index += 1
-            action_beat(mut u, mut id, group, move steps)
+            if a == 0 {
+                action_beat(mut u, mut id, group, move steps, true)
+            } else {
+                let beat = steps.beats[steps.index]
+                let removes = if beat.play is .Some(p) { p.removes && !Dom.current(a).is_nan() } else { false }
+                if beat.then is .Some(s) { action_text(mut u, steps.node, s) }
+                if beat.cancel { Dom.cancel(a) }
+                Dom.release(a)
+                steps.index += 1
+                if removes { u.leave(steps.box_node, true) }
+                else { action_beat(mut u, mut id, group, move steps) }
+            }
         }
         .Scramble(s) => {
             let elapsed = now - s.began

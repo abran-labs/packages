@@ -323,7 +323,16 @@ pub fn EngineUnit.step(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut i
 priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id: u32, mut dice: Dice, mut w: RenderWork) -> bool needs { Dom } {
     let root = u.root
     match w.phase {
-        0 => { w = render_read(u, plugins, mut ids, w.value, w.cursor) }
+        0 => {
+            w = render_read(u, plugins, mut ids, w.value, w.cursor)
+            if u.latest.is_empty() {
+                for p in plugins { u.latest.push(if p.name == "odometer" { "wheel-up" } else { "" }) }
+            }
+            for s in w.diffed {
+                let kind = box_kind(s)
+                if box_owner(plugins, kind) is .Some(i) { u.latest[i] = kind }
+            }
+        }
         1 => {
             if !w.frames.is_empty() {
                 u.accessible()

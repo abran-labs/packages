@@ -116,7 +116,12 @@ priv fn gesture_pairs(u: EngineUnit, w: RenderWork) -> Vec<(u32, u32)> {
     let after = gesture_gaps(w.children, keys, arriving)
     for a in after {
         for b in before {
-            if a.gap == b.gap && a.index == b.index { out.push((a.node, b.node)); break }
+            if a.gap == b.gap && a.index == b.index {
+                if box_index(u.boxes, b.node) is .Some(k) {
+                    if u.boxes[k].exiting { out.push((a.node, b.node)) }
+                }
+                break
+            }
         }
     }
     out
@@ -270,17 +275,14 @@ priv fn gesture_run(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice:
 pub fn gesture_write(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice: Dice, mut w: RenderWork) needs { Dom } {
     w.pairs = gesture_pairs(u, w)
     w.first = Vec.filled<bool>(plugins.len(), false)
-    w.latest = Vec.filled<str>(plugins.len(), "")
-    for s in w.segments {
-        if box_owner(plugins, box_kind(s)) is .Some(i) { w.latest[i] = box_kind(s) }
-    }
+    w.latest = u.latest.clone()
     let arriving: u64 = 0
     let leaving: u64 = 0
     for n in w.arriving { if !gesture_taken(w.entering, n) { arriving += 1 } }
     for n in w.exits {
         if !gesture_taken(w.leaving, n) {
             if box_index(u.boxes, n) is .Some(k) {
-                if u.boxes[k].segment.id != "empty" { leaving += 1 }
+                if u.boxes[k].exiting && u.boxes[k].segment.id != "empty" { leaving += 1 }
             }
         }
     }
@@ -315,6 +317,8 @@ pub fn gesture_write(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice
         let n = exits[i]
         let .Some(k) = box_index(u.boxes, n) else { continue }
         let b = u.boxes[k].clone()
+        // A removed BR's numeric handle can already belong to a newly arrived box.
+        if !b.exiting { continue }
         if b.segment.id == "empty" {
             u.leave(n, true)
             continue

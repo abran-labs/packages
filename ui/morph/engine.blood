@@ -17,6 +17,7 @@ pub struct EngineUnit {
     pub previous: Vec<Segment> = []
     pub rendered: Vec<Segment> = []
     pub parts: Vec<(str, Vec<Segment>)> = []
+    pub latest: Vec<str> = []
     pub initial: bool = true
     pub setup: bool = false
     pub owns_dir: bool = false
@@ -343,9 +344,16 @@ pub fn EngineUnit.stop_tween(mut u: EngineUnit) needs { Dom } {
 
 pub fn EngineUnit.play_tween(mut u: EngineUnit, mut id: u32, frames: [Step]) needs { Dom } {
     u.tweening = true
+    let steps: Vec<(f64, str)> = []
     for i in 0..frames.len() {
-        let token = u.job(mut id, 0, .Tween(frames[i].clone(), i + 1 == frames.len()))
-        Dom.after(frames[i].at, token)
+        let value = engine_tween_value(frames[i])
+        if steps.is_empty() || steps[steps.len() - 1].1 != value {
+            steps.push((frames[i].at, move value))
+        }
+    }
+    for i in 0..steps.len() {
+        let token = u.job(mut id, 0, .Tween(steps[i].1.clone(), i + 1 == steps.len()))
+        Dom.after(steps[i].0, token)
     }
 }
 
@@ -387,10 +395,10 @@ priv fn EngineUnit.check_settle(mut u: EngineUnit, mut id: u32) needs { Dom } {
 
 priv fn EngineUnit.wake(mut u: EngineUnit, mut id: u32, mut dice: Dice, move job: ActionJob, now: f64) -> Option<EngineUpdate> needs { Dom } {
     match job.wake {
-        .Tween(frame, last) => {
+        .Tween(text, last) => {
             if u.pending.is_none() {
                 if last { u.tweening = false }
-                return .Some(EngineUpdate { value: engine_tween_value(frame), frame: true })
+                return .Some(EngineUpdate { value: text.clone(), frame: true })
             }
         }
         .Settle => { u.check_settle(mut id) }
