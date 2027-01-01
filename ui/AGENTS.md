@@ -15,7 +15,7 @@ The shared look of the AbranLabs websites, for sites built with `blood-web`. The
 Run everything from the root of the repository:
 
 ```sh
-blood run abran.ui.generate.main   # after any change in src/css, themes or assets
+blood run abran.ui.generate.main   # after a change in src/css, themes, assets or morph
 blood check && blood lint && blood test
 mkdir -p target
 blood build abran.ui.gallery.bw_call -o target/gallery.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
@@ -28,6 +28,8 @@ python3 -m http.server 4747 --bind 127.0.0.1 -d target/gallery
 ## How it works
 
 Blood can't read a package's files at build time, so `src/generated/` holds the stylesheet, themes, fonts and scripts as Blood code. Commit it, and never edit it by hand. A test fails when it is out of date. `package.blood`, `gallery/package.blood`, `assets/blood-web/` and the install steps in `README.md` must name the same `blood-web` commit.
+
+The generator builds `abran.ui.morph.morph_start` as its own WebAssembly (`target/morph.wasm`), then embeds it alongside `assets/morph.js`. The generated-file test checks the engine source and embedded binary hashes; CI compiles the engine independently without comparing compiler output bytes.
 
 Plain HTML and CSS do as much as they can, so pages work without scripts: menus are popovers, dialogs and drawers are `<dialog>`, tooltips are CSS, and the browser places them with CSS anchors. Islands add the rest. A site's WebAssembly holds only the islands its `bw_call` mounts (`src/client.blood`). `Html` inside an island gets a `<span>` around it, so icons there use `draw_outline`.
 

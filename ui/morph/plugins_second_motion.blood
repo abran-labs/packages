@@ -1,0 +1,263 @@
+namespace abran.ui.morph
+
+pub fn shatter(spread: f64 = 0.5) -> Plugin {
+    Plugin {
+        name: "shatter", numbers: [spread],
+        runs: .Some(1), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(shatter_enter), exit: .Some(shatter_exit) })],
+        ..classic()
+    }
+}
+
+priv fn shatter_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion { shatter_side(p, c, true) }
+priv fn shatter_exit(p: Plugin, c: Ctx, mut d: Dice) -> Motion { shatter_side(p, c, false) }
+
+priv fn shatter_side(p: Plugin, c: Ctx, enter: bool) -> Motion {
+    let hidden = second_frame([second_alpha(0.0)])
+    let hold: Vec<Frame> = if enter {
+        [hidden, second_frame([second_alpha(0.0)], .Some(0.98)), second_frame([second_alpha(1.0)])]
+    } else { [hidden.clone(), hidden] }
+    let acts: Vec<Act> = [.Play(Play { frames: hold, duration: c.duration, fill: if enter { .None } else { .Both } })]
+    let base = if enter { second_xy(c) } else { c.delta }
+    let shards: [(str, f64, f64, f64); 4] = [
+        ("polygon(0 0, 60% 0, 35% 55%, 0 70%)", -1.0, -0.6, -40.0),
+        ("polygon(60% 0, 100% 0, 100% 45%, 35% 55%)", 1.0, -0.8, 35.0),
+        ("polygon(0 70%, 35% 55%, 55% 100%, 0 100%)", -0.7, 0.4, 25.0),
+        ("polygon(35% 55%, 100% 45%, 100% 100%, 55% 100%)", 0.8, 0.5, -30.0),
+    ]
+    for (clip, x, y, turn) in shards {
+        let styles: Vec<(str, Css)> = [
+            second_text("position", "absolute"), second_text("pointerEvents", "none"), second_text("clipPath", clip),
+        ]
+        if !enter { styles.push(second_text("opacity", "")) }
+        let fall = if enter { 0.0 } else { 0.8 }
+        let flung = second_frame([
+            second_transform("translate(@px, @px) translate(@em, @em) rotate(@deg)",
+                [base.x, base.y, x * p.numbers[0], y * p.numbers[0] + fall, turn]),
+            second_alpha(0.0),
+        ])
+        let rest = second_frame([second_transform("none"), second_alpha(1.0)])
+        acts.push(.Ghost(styles, Play {
+            frames: if enter { [flung, rest] } else { [rest, flung] },
+            duration: c.duration, carry: false,
+            easing: if enter { "cubic-bezier(0.2, 0.8, 0.3, 1)" } else { "cubic-bezier(0.4, 0, 0.9, 0.6)" },
+        }))
+    }
+    Motion { acts }
+}
+
+pub fn slot(direction: str = "up") -> Plugin {
+    Plugin {
+        name: "slot", words: [direction.clone()],
+        runs: .Some(1), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(slot_enter), exit: .Some(slot_exit) })],
+        ..classic()
+    }
+}
+
+priv fn slot_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let up = p.words[0] == "up"
+    let offset = if up { "100%" } else { "-100%" }
+    let hidden = if up { "inset(0 0 100% 0)" } else { "inset(100% 0 0 0)" }
+    let at = second_xy(c)
+    second_play(Play {
+        frames: [
+            second_frame([second_transform("translate(@px, calc(@px + $offset))", [at.x, at.y]), second_text("clipPath", hidden)]),
+            second_frame([second_transform("none"), second_text("clipPath", "inset(0 0 0 0)")]),
+        ],
+        duration: c.duration, easing: c.ease.clone(), fill: .Backwards,
+    })
+}
+
+priv fn slot_exit(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let up = p.words[0] == "up"
+    let offset = if up { "100%" } else { "-100%" }
+    let gone = if up { "inset(100% 0 0 0)" } else { "inset(0 0 100% 0)" }
+    second_play(Play {
+        frames: [
+            second_frame([second_text("clipPath", "inset(0 0 0 0)")]),
+            second_frame([second_transform("translate(@px, calc(@px - $offset))", [c.delta.x, c.delta.y]), second_text("clipPath", gone)]),
+        ],
+        duration: c.duration, easing: c.ease.clone(), fill: .Both,
+    })
+}
+
+pub fn smoke(rise: f64 = 1.4) -> Plugin {
+    Plugin {
+        name: "smoke", numbers: [rise], letters: true,
+        runs: .Some(1), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(smoke_enter), exit: .Some(smoke_exit) })],
+        ..classic()
+    }
+}
+
+priv fn smoke_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let at = second_xy(c)
+    second_play(Play {
+        frames: [
+            second_frame([
+                second_transform("translate(@px, calc(@px + 0.15em)) scale(1.15)", [at.x, at.y]),
+                second_text("filter", "blur(0.25em)"), second_alpha(0.0),
+            ]),
+            second_frame([second_text("filter", "blur(0.08em)"), second_alpha(0.6)], .Some(0.5)),
+            second_frame([second_transform("none"), second_text("filter", "blur(0em)"), second_alpha(1.0)]),
+        ],
+        duration: c.duration * 1.2,
+        delay: c.duration * 0.15 + c.index.to_f64() / std.num.max(1, c.arriving).to_f64() * c.duration * 0.25,
+        easing: "ease-out", fill: .Backwards,
+    })
+}
+
+priv fn smoke_exit(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let drifts: [f64; 8] = [-0.5, 0.35, -0.2, 0.6, -0.4, 0.15, 0.5, -0.3]
+    let drift = drifts[c.index % 8]
+    let rise = p.numbers[0]
+    second_play(Play {
+        frames: [
+            second_frame([second_text("filter", "blur(0em)"), second_alpha(1.0)]),
+            second_frame([
+                second_transform("translate(calc(@px + @em), calc(@px - @em)) rotate(@deg) scale(1.1)",
+                    [c.delta.x, drift * 0.3, c.delta.y, rise * 0.35, drift * 15.0]),
+                second_text("filter", "blur(0.06em)"), second_alpha(0.8),
+            ], .Some(0.3)),
+            second_frame([
+                second_transform("translate(calc(@px + @em), calc(@px - @em)) rotate(@deg) skewX(@deg) scale(1.7)",
+                    [c.delta.x, drift, c.delta.y, rise, drift * 50.0, drift * -25.0]),
+                second_text("filter", "blur(0.3em)"), second_alpha(0.0),
+            ]),
+        ],
+        duration: c.duration * 1.3,
+        delay: c.index.to_f64() / std.num.max(1, c.leaving).to_f64() * c.duration * 0.25,
+        easing: "cubic-bezier(0.3, 0.2, 0.4, 1)", fill: .Both,
+    })
+}
+
+pub fn squash(stretch: f64 = 0.5, hop: str = "0.6em") -> Plugin {
+    Plugin {
+        name: "squash", numbers: [stretch], words: [hop.clone()], letters: true,
+        runs: .Some(1), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(squash_enter), persist: .Some(squash_persist), exit: .Some(squash_exit) })],
+        ..classic()
+    }
+}
+
+priv fn squash_tilt(index: u64) -> f64 {
+    let tilts: [f64; 8] = [-9.0, 6.0, -4.0, 10.0, -7.0, 3.0, 8.0, -5.0]
+    tilts[index % 8]
+}
+
+priv fn squash_frame(move props: Vec<(str, Css)>, offset: Option<f64> = .None) -> Frame {
+    props.push(second_text("transformOrigin", "50% 100%"))
+    second_frame(move props, offset)
+}
+
+priv fn squash_at(at: Point, hop: str, k: f64, lift: f64, pose: str, args: Vec<f64> = []) -> (str, Css) {
+    let numbers: Vec<f64> = [at.x * k, at.y * k, lift]
+    for a in args { numbers.push(a) }
+    second_transform("translate(@px, calc(@px - $hop * @)) $pose", move numbers)
+}
+
+priv fn squash_persist(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let at = second_xy(c)
+    if at.x == 0.0 && at.y == 0.0 { return Motion { wait: .Own } }
+    let tilt = squash_tilt(c.index)
+    let hop = p.words[0]
+    let tall = 1.0 + p.numbers[0]
+    let narrow = 1.0 - p.numbers[0] / 2.0
+    second_play(Play {
+        frames: [
+            squash_frame([squash_at(at, hop, 1.0, 0.0, "scale(1)")]),
+            squash_frame([squash_at(at, hop, 1.0, 0.0, "scale(@, @)", [tall, narrow])], .Some(0.12)),
+            squash_frame([squash_at(at, hop, 0.75, 0.7, "scale(@, @) rotate(@deg)", [narrow, tall, tilt])], .Some(0.3)),
+            squash_frame([squash_at(at, hop, 0.5, 1.0, "rotate(@deg)", [-tilt])], .Some(0.48)),
+            squash_frame([squash_at(at, hop, 0.15, 0.5, "scale(@, @)", [narrow, tall])], .Some(0.64)),
+            squash_frame([squash_at(at, hop, 0.0, 0.0, "scale(@, @)", [tall, narrow])], .Some(0.76)),
+            squash_frame([second_transform("scale(@, @)", [1.0 - p.numbers[0] / 5.0, 1.0 + p.numbers[0] / 4.0])], .Some(0.87)),
+            squash_frame([second_transform("none")]),
+        ],
+        duration: c.duration * 1.4, delay: (c.index % 4).to_f64() * c.duration * 0.03,
+        easing: "ease-in-out", fill: .Backwards,
+    })
+}
+
+priv fn squash_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let at = second_xy(c)
+    let tilt = squash_tilt(c.index)
+    let hop = p.words[0]
+    let tall = 1.0 + p.numbers[0]
+    let narrow = 1.0 - p.numbers[0] / 2.0
+    second_play(Play {
+        frames: [
+            squash_frame([
+                second_transform("translate(@px, calc(@px - 1.2em)) scale(@, @) rotate(@deg)", [at.x, at.y, narrow, tall, tilt]),
+                second_alpha(0.0),
+            ]),
+            squash_frame([second_alpha(1.0)], .Some(0.15)),
+            squash_frame([second_transform("scale(@, @)", [tall, narrow])], .Some(0.4)),
+            squash_frame([second_transform("translateY(calc($hop * -0.4)) scale(0.92, 1.12) rotate(@deg)", [-tilt / 2.0])], .Some(0.58)),
+            squash_frame([second_transform("scale(1.12, 0.9)")], .Some(0.74)),
+            squash_frame([second_transform("translateY(calc($hop * -0.1))")], .Some(0.86)),
+            squash_frame([second_transform("none")]),
+        ],
+        duration: c.duration * 1.5,
+        delay: second_stagger(c.index, c.arriving, c.duration, 0.05, 1.0 / 3.0),
+        easing: "ease-out", fill: .Backwards,
+    })
+}
+
+priv fn squash_exit(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let tall = 1.0 + p.numbers[0]
+    let narrow = 1.0 - p.numbers[0] / 2.0
+    second_play(Play {
+        frames: [
+            squash_frame([second_transform("none"), second_alpha(1.0)]),
+            squash_frame([second_transform("translate(@px, @px) scale(@, @)",
+                [c.delta.x * 0.2, c.delta.y * 0.2, tall, narrow])], .Some(0.3)),
+            squash_frame([
+                second_transform("translate(@px, calc(@px - 1.4em)) scale(@, @) rotate(@deg)",
+                    [c.delta.x, c.delta.y, narrow, tall, squash_tilt(c.index) * 3.0]),
+                second_alpha(0.0),
+            ]),
+        ],
+        duration: c.duration * 0.8, easing: "ease-in", fill: .Both,
+    })
+}
+
+pub fn wave(height: str = "0.6em", stagger: f64 = 0.12) -> Plugin {
+    Plugin {
+        name: "wave", words: [height.clone()], numbers: [stagger], letters: true,
+        spring: .Some(Spring { stiffness: 320.0, damping: 14.0 }),
+        runs: .Some(1), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(wave_enter), exit: .Some(wave_exit) })],
+        ..classic()
+    }
+}
+
+priv fn wave_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let at = second_xy(c)
+    let height = p.words[0]
+    second_play(Play {
+        frames: [
+            second_frame([second_transform("translate(@px, calc(@px - $height)) rotate(-6deg)", [at.x, at.y]), second_alpha(0.0)]),
+            second_frame([second_transform("none"), second_alpha(1.0)]),
+        ],
+        duration: c.duration, delay: second_stagger(c.index, c.arriving, c.duration, p.numbers[0], 0.3),
+        easing: c.ease.clone(), fill: .Backwards,
+    })
+}
+
+priv fn wave_exit(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let height = p.words[0]
+    Motion { acts: [
+        .Play(Play {
+            frames: [second_frame([
+                second_transform("translate(@px, calc(@px + $height)) rotate(10deg)", [c.delta.x, c.delta.y]),
+            ], .Some(1.0))],
+            duration: c.duration * 0.4, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: .Both,
+        }),
+        .Play(Play {
+            frames: [second_frame([second_alpha(0.0)], .Some(1.0))],
+            duration: c.duration * 0.25, easing: "ease-out", fill: .Both,
+        }),
+    ] }
+}
