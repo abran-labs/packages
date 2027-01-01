@@ -111,6 +111,16 @@ Each filename includes a hash of its contents. Cache these URLs for a year. In C
 header /media/* Cache-Control "public, max-age=31536000, immutable"
 ```
 
+## Live stats
+
+`live_stats` looks like `stats`, and asks for new numbers every 30 seconds while the page is open and visible. Digits that changed roll to the new ones. `url` is a text file on your site with one value per line, in the same order:
+
+```blood
+abran.ui.live_stats(mut v, [("Visits", "55.6M"), ("Playing", "276")], "/live/game.txt", wasm)
+```
+
+If your `bw_call` mounts `shell_mounts` instead of `mounts`, add `m.mount_prod(abran.ui.live_stats_app())`.
+
 ## Themes
 
 `nova`, `apex`, `void`, `nebula`, `solstice`, `aurora`, `lunar` and `blood`. Give one to `page` and `stars`, or set `data-ui-theme` on any element for just that part of the page. Use the `--ui-*` colours in your own CSS, and it follows the theme.
