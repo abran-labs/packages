@@ -28,6 +28,8 @@ pub extern service Dom {
     fn rects(nodes: [u32], mut out: [f64]) = "dom_rects"
     /// The translation (x, y) and opacity in effect for each node.
     fn poses(nodes: [u32], mut out: [f64]) = "dom_poses"
+    /// The root rect, then the rect and pose of each box.
+    fn measure(root: u32, nodes: [u32], mut out: [f64]) = "dom_measure"
     /// Computed width and height for each node, or the rect's without a layout.
     fn sizes(nodes: [u32], mut out: [f64]) = "dom_sizes"
     /// For each leaving node: left, top, width, height, opacity, then a, b, c, d of its transform (Torph's `readDetached`).
@@ -37,10 +39,12 @@ pub extern service Dom {
     fn layout(text: u32, segments: [u32], mut out: [f64]) = "dom_layout"
     /// A rect for each letter of a box's text, whose ends are in `ends`, then the width in its style.
     fn letters(node: u32, ends: [u32], mut out: [f64]) = "dom_letters"
-    /// Font size, line height (NaN for "normal"), --torph-fade in px (NaN when unset), offset height,
-    /// 1 for ligatures, 1 for contextual alternates, 1 when right to left, 1 when a canvas can stand in for the font.
-    fn read(root: u32, mut out: [f64]) = "dom_read"
-    fn font(root: u32) -> u32 = "dom_font"
+    /// Font size, line height (NaN for "normal"), fade in px (NaN when unset), width, height,
+    /// and flags for ligatures, contextual alternates, RTL and canvas shaping. Returns the font
+    /// when shaping or slot ink will use it.
+    fn read(root: u32, ink: bool, mut out: [f64]) -> u32 = "dom_read"
+    fn rtl(root: u32) -> bool = "dom_rtl"
+    fn line_box_height(root: u32) -> f64 = "dom_line_box_height"
     /// Bit 1: `height: 1lh`; bit 2: `width: round(up, 1.5px, 1px)`.
     fn features() -> u32 = "dom_features"
 

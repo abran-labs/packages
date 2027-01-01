@@ -163,16 +163,17 @@ pub fn EngineUnit.begin(mut u: EngineUnit, plugins: [Plugin], update: EngineUpda
 
 priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut work: RenderWork) needs { Dom } {
     let root = u.root
-    let old: Option<ContainerSize> = if u.initial { .None } else { .Some(container_size(root)) }
-    let style: [f64; 8] = [0.0; 8]
+    let old: Option<ContainerSize> = .None
+    let style: [f64; 6] = [0.0; 6]
     let font: u32 = 0
     let shaping: Option<Shaping> = .None
     if !u.initial {
-        Dom.read(root, mut style)
+        font = Dom.read(root, u.ink != "", mut style)
+        old = .Some(ContainerSize { w: style[3], h: style[4] })
         Dom.snapshot(root)
-        if style[7] != 0.0 || u.ink != "" { font = Dom.font(root) }
-        if style[7] != 0.0 {
-            shaping = .Some(Shaping { font, ligatures: style[4] != 0.0, contextual: style[5] != 0.0 })
+        let flags = style[5].to_u32()
+        if flags & 8 != 0 {
+            shaping = .Some(Shaping { font, ligatures: flags & 1 != 0, contextual: flags & 2 != 0 })
         }
     }
     provide { Browser(root) } {
@@ -215,7 +216,7 @@ priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut work: Re
                         reopened.push((id.clone(), ligate(parts, shaping)))
                     }
                 }
-                work.reopen = render_letters(u, reopened, style[6] != 0.0)
+                work.reopen = render_letters(u, reopened, style[5].to_u32() & 4 != 0)
             }
         }
     }
@@ -372,9 +373,7 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
             if w.old.is_none() {
                 provide { Browser(root) } { w.outgoing = .Some(render_read_split(u, [], .None, [])) }
             } else if w.outgoing.is_none() && !w.splits.is_empty() {
-                let style: [f64; 8] = [0.0; 8]
-                Dom.read(root, mut style)
-                w.letters = render_letters(u, w.splits, style[6] != 0.0)
+                w.letters = render_letters(u, w.splits, Dom.rtl(root))
             }
         }
         3 => {
@@ -402,9 +401,8 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
             for s in w.segments { if s.string == "\n" { lines += 1.0 } }
             if w.old_height > 0.0 { w.height = w.old_height }
             else {
-                let style: [f64; 8] = [0.0; 8]
-                Dom.read(root, mut style)
-                w.height = if style[3] > 0.0 { style[3] / lines } else { 20.0 }
+                let height = Dom.line_box_height(root)
+                w.height = if height > 0.0 { height / lines } else { 20.0 }
             }
         }
         7 => { if w.old is .Some(size) { box_style(root, "width", "@px", [size.w]) } }

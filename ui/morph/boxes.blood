@@ -251,20 +251,17 @@ pub struct BoxMeasure {
 }
 
 pub fn box_measure(root: u32, boxes: [BoxNode], nodes: [u32], axes: Axes) -> Vec<BoxMeasure> needs { Dom } {
-    let batch: Vec<u32> = [root]
-    for n in nodes { batch.push(n) }
-    let rects = Vec.filled<f64>(batch.len() * 4, 0.0)
-    let poses = Vec.filled<f64>(nodes.len() * 3, 0.0)
-    Dom.rects(batch, mut rects)
-    if !nodes.is_empty() { Dom.poses(nodes, mut poses) }
-    let base = box_rect(rects, 0)
+    let raw = Vec.filled<f64>(4 + nodes.len() * 7, 0.0)
+    Dom.measure(root, nodes, mut raw)
+    let base = box_rect(raw, 0)
     let base = axes.place(base) ?? base
     let out: Vec<BoxMeasure> = []
     for i in 0..nodes.len() {
         if box_index(boxes, nodes[i]) is .Some(k) {
-            let rect = box_rect(rects, (i + 1) * 4)
+            let at = 4 + i * 7
+            let rect = box_rect(raw, at)
             let rect = axes.place(rect) ?? rect
-            let pose = Pose { tx: poses[i * 3], ty: poses[i * 3 + 1], opacity: poses[i * 3 + 2] }
+            let pose = Pose { tx: raw[at + 4], ty: raw[at + 5], opacity: raw[at + 6] }
             out.push(BoxMeasure {
                 id: boxes[k].segment.id.clone(),
                 rect: Rect { x: rect.x - base.x - pose.tx, y: rect.y - base.y - pose.ty, w: rect.w, h: rect.h },

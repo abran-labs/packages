@@ -363,6 +363,16 @@ function browserDom(memory, wake) {
   function animation(id) {
     return motions.get(id)?.anim;
   }
+  function putPose(out, at, node) {
+    const style = getComputedStyle(node), transform = style.transform;
+    if (transform === "none") out[at] = out[at + 1] = 0;
+    else {
+      const m = matrix(transform);
+      out[at] = m[4];
+      out[at + 1] = m[5];
+    }
+    out[at + 2] = opacityOf(style);
+  }
   function track(node, anim, handle = true) {
     if (snapshots.size) {
       let list = running.get(node);
@@ -435,8 +445,8 @@ function browserDom(memory, wake) {
   const fonts = [undefined], fontIds = new Map(), fontCaches = new Map();
   const formats = new Map(), segmenters = new Map();
   let ruler, pixels, watchingFonts, range, reduced, features;
-  function fontId(root) {
-    const name = fontOf(getComputedStyle(root));
+  function fontId(style) {
+    const name = fontOf(style);
     const known = fontIds.get(name);
     if (known) return known;
     if (!watchingFonts && document.fonts) {
@@ -493,11 +503,15 @@ function browserDom(memory, wake) {
     },
     dom_poses(np, nl, op, ol) {
       const ids = view(4, np, nl), out = view(8, op, ol);
-      for (let i = 0, at = 0; i < ids.length; i++, at += 3) {
-        const style = getComputedStyle(get(ids[i])), m = matrix(style.transform);
-        out[at] = m[4];
-        out[at + 1] = m[5];
-        out[at + 2] = opacityOf(style);
+      for (let i = 0; i < ids.length; i++) putPose(out, i * 3, get(ids[i]));
+    },
+    dom_measure(root, np, nl, op, ol) {
+      const ids = view(4, np, nl), out = view(8, op, ol);
+      putRect(out, 0, get(root).getBoundingClientRect());
+      for (let i = 0, at = 4; i < ids.length; i++, at += 7) {
+        const node = get(ids[i]);
+        putRect(out, at, node.getBoundingClientRect());
+        putPose(out, at + 4, node);
       }
     },
     dom_sizes(np, nl, op, ol) {
@@ -526,19 +540,25 @@ function browserDom(memory, wake) {
       }
       out[ends.length * 4] = parseFloat(word.style.width);
     },
-    dom_read(id, op, ol) {
+    dom_read(id, ink, op, ol) {
       const node = get(id), style = getComputedStyle(node), out = view(8, op, ol);
+      const { width, height } = layoutSize(node, style);
       const size = parseFloat(style.fontSize);
       const fade = style.getPropertyValue("--ui-morph-fade").trim();
       const ligatures = style.fontVariantLigatures || "normal";
-      out.set([
-        size, parseFloat(style.lineHeight), parseFloat(fade) * (fade.endsWith("em") ? size : 1), node.offsetHeight,
-        +(ligatures !== "none" && !(ligatures.includes("no-common-ligatures") && ligatures.includes("no-contextual"))),
-        +(ligatures !== "none" && !ligatures.includes("no-contextual")),
-        +(style.direction === "rtl"), +(!!size && (!style.fontFeatureSettings || style.fontFeatureSettings === "normal")),
-      ]);
+      const contextual = ligatures !== "none" && !ligatures.includes("no-contextual");
+      const common = ligatures !== "none" && (contextual || !ligatures.includes("no-common-ligatures"));
+      const shaping = !!size && (!style.fontFeatureSettings || style.fontFeatureSettings === "normal");
+      out[0] = size;
+      out[1] = parseFloat(style.lineHeight);
+      out[2] = parseFloat(fade) * (fade.endsWith("em") ? size : 1);
+      out[3] = width;
+      out[4] = height;
+      out[5] = +common | (+contextual << 1) | (+(style.direction === "rtl") << 2) | (+shaping << 3);
+      return shaping || ink ? fontId(style) : 0;
     },
-    dom_font: id => fontId(get(id)),
+    dom_rtl: id => getComputedStyle(get(id)).direction === "rtl",
+    dom_line_box_height: id => get(id).offsetHeight,
     dom_features: () => features ??= +CSS.supports("height: 1lh") | (+CSS.supports("width: round(up, 1.5px, 1px)") << 1),
     dom_joins: (f, ap, al, bp, bl) => joins(ruler ??= canvas(), fontCache(f), read(ap, al), read(bp, bl)),
     dom_swaps: (f, lp, ll, mp, ml, rp, rl) => swaps(pixels ??= canvas({ willReadFrequently: true }), fontCache(f), read(lp, ll), read(mp, ml), read(rp, rl)),
