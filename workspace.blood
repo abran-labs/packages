@@ -4,6 +4,8 @@ Workspace {
         "ui",
         "ui/generate",
         "ui/morph",
+        "ui/morph/base",
+        "ui/morph/full",
         "ui/gallery",
     ]
 }
