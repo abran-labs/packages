@@ -124,6 +124,9 @@ pub struct Ctx {
     pub first: bool = false
     /// The kind of the plugin's last segment in the new value, else the box's own.
     pub latest: str = ""
+    /// The other box in the same replaced gap, when there is one.
+    pub replaces: u32 = 0
+    pub replaced_by: u32 = 0
 }
 
 /// A run that moves as one shape. `rects` and `from` have one entry per box.
@@ -203,6 +206,8 @@ pub struct Plugin {
     pub spring: Option<Spring> = .None
     pub letters: bool = false
     pub touches: Option<fn(str) -> bool> = .None
+    /// Keeps a value in boxes when the morph is at rest.
+    pub boxes: Option<fn(str) -> bool> = .None
     pub claim: Option<fn(str) -> bool> = .None
     pub segment: Option<fn(Plugin, SegmentCtx, mut Ids) -> Vec<Segment>> = .None
     /// `segment` reads `split`.
