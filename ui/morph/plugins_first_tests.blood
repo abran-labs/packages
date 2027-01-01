@@ -322,7 +322,8 @@ test "plugins-first: redline reuses pieces and breaks around the same LCS anchor
     let .Some(p) = first_plugin("redline", []) else { assert false; return }
     let .Some(cut) = p.segment else { assert false; return }
     let ids = Ids.new()
-    assert cut(p, SegmentCtx { word: "$$1,095%" }, mut ids) == [Segment { id: "$$1,095%", string: "$$1,095%" }]
+    ids.plugin = "redline"
+    assert cut(p, SegmentCtx { word: "$$1,095%" }, mut ids) == [Segment { id: "\0predline\0$$1,095%", string: "$$1,095%" }]
 }
 
 priv fn first_test_tween(p: Plugin, from: str, to: str, numbers: [f64], decimals: u64, grouped: bool,

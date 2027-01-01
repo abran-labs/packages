@@ -29,13 +29,15 @@ python3 -m http.server 4747 --bind 127.0.0.1 -d target/gallery
 
 Blood can't read a package's files at build time, so `src/generated/` holds the stylesheet, themes, fonts and scripts as Blood code. Commit it, and never edit it by hand. A test fails when it is out of date. `package.blood`, `gallery/package.blood`, `assets/blood-web/` and the install steps in `README.md` must name the same `blood-web` commit.
 
-The generator builds the morph engine as its own WebAssembly (`target/morph.wasm`), then embeds it alongside `assets/morph.js`. `MORPH_BUILD` in `generate/main.blood` defines the build command. The generated-file test checks source and binary hashes; CI runs the generator after that check rather than comparing compilers' output bytes.
+The generator builds `target/morph-base.wasm` and `target/morph-full.wasm`, then embeds both alongside `assets/morph.js`. `MorphBuild.args` in `generate/main.blood` defines the build command. Each generated file records hashes of its build inputs, including its export package, and its embedded binary. CI checks both hashes, then compiles both engines without comparing compilers' output bytes.
+
+`morph/` is the shared library, so `blood test` links it natively without Wasm flags. Only `morph/base/` and `morph/full/` allow browser imports at link time. The base exports pass the classic plugin lookup; the full exports pass the complete lookup.
 
 Plain HTML and CSS do as much as they can, so pages work without scripts: menus are popovers, dialogs and drawers are `<dialog>`, tooltips are CSS, and the browser places them with CSS anchors. Islands add the rest. A site's WebAssembly holds only the islands its `bw_call` mounts (`src/client.blood`). `Html` inside an island gets a `<span>` around it, so icons there use `draw_outline`.
 
 `assets/navigate.js` follows links without a reload: the header and stars stay, and everything after `.ui-header` is swapped. It starts blood-web islands in swapped HTML. A page with another header, stylesheet or script loads normally, as do links with `target="_self"`. After an update of `blood-web`, check that `window.__bwIslands` and the `bootAll` export of `blood-boot` still exist.
 
-The same navigation script registers `<ui-morph>` and imports its content-hashed driver only when one connects. Keep server text and options in the light DOM for blood-web. The engine owns the shadow DOM, including `src/css/morph.css`, which is not in `ui.css`. A page without morphs fetches neither the driver nor its WebAssembly.
+The same navigation script registers `<ui-morph>` and imports its content-hashed driver only when one connects. Keep server text and options in the light DOM for blood-web. The engine owns the shadow DOM, including `src/css/morph.css`, which is not in `ui.css`. Without morphs, neither driver nor WebAssembly loads. Plain morphs use base (classic, fade, scale, numbers and groups); a page starting with other effects loads full only. If an effect appears later, it loads full once without moving existing base morphs unless their own options require full.
 
 ## Rules
 
