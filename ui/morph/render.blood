@@ -238,7 +238,7 @@ priv fn render_split(mut u: EngineUnit, plugins: [Plugin], split: RenderSplit) n
     Dom.remove(u.rest)
     u.rest = 0
     box_reconcile(u.root, mut u.boxes, plugins, split.segments)
-    box_fit(box_nodes(u.boxes, false, true), split.layout)
+    box_fit(box_nodes(u.boxes, true), split.layout)
     u.rendered = split.segments.clone()
 }
 
@@ -379,7 +379,7 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
         4 => { render_before(mut u, plugins, mut w) }
         5 => { render_reconcile(mut u, plugins, mut w) }
         6 => {
-            w.current = box_measure(root, u.boxes, box_nodes(u.boxes, false, false), u.axes)
+            w.current = box_measure(root, u.boxes, box_nodes(u.boxes, false), u.axes)
             if !w.lingering.is_empty() {
                 w.linger_now = box_measure(root, u.boxes, w.lingering, u.axes)
             }
@@ -432,7 +432,7 @@ priv fn render_before(mut u: EngineUnit, plugins: [Plugin], mut w: RenderWork) n
     let target = box_layout(w.twin, w.segments)
     u.axes = target.axes
     w.target = .Some(move target)
-    w.before = box_measure(u.root, u.boxes, box_nodes(u.boxes, false, false), u.axes)
+    w.before = box_measure(u.root, u.boxes, box_nodes(u.boxes, false), u.axes)
     let stays: Vec<bool> = []
     for b in u.boxes {
         if !b.exiting {
@@ -473,7 +473,7 @@ priv fn render_reconcile(mut u: EngineUnit, plugins: [Plugin], mut w: RenderWork
         }
     }
     box_reconcile(u.root, mut u.boxes, plugins, w.segments)
-    if w.target is .Some(target) { box_fit(box_nodes(u.boxes, false, true), target) }
+    if w.target is .Some(target) { box_fit(box_nodes(u.boxes, true), target) }
 }
 
 priv fn render_collapse(mut u: EngineUnit, nodes: [u32], detached: [f64], hurry: bool) needs { Dom } {
@@ -494,7 +494,7 @@ pub fn EngineUnit.close_up(mut u: EngineUnit, mut id: u32) needs { Dom } {
     for b in u.boxes { if b.lingering { lingering.push(b.node) } }
     if lingering.is_empty() { return }
     Dom.snapshot(u.root)
-    let stay = box_nodes(u.boxes, false, false)
+    let stay = box_nodes(u.boxes, false)
     let before = box_measure(u.root, u.boxes, stay, u.axes)
     let old = container_size(u.root)
     let at = box_detached(u.root, lingering)
@@ -506,7 +506,7 @@ pub fn EngineUnit.close_up(mut u: EngineUnit, mut id: u32) needs { Dom } {
         if box_index(u.boxes, stay[i]) is .Some(k) {
             let b = u.boxes[k].clone()
             let motion = slide(delta, before[i].pose, false, u.options.duration, u.options.ease)
-            u.apply(mut id, b, Ctx {}, motion, false, false, false, false)
+            u.apply(mut id, b, Ctx {}, motion, ActionApply {})
         }
     }
     if u.release_size(old) is .Some(resize) {

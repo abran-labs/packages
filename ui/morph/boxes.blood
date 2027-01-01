@@ -228,10 +228,10 @@ pub fn box_fit(nodes: [u32], layout: BoxLayout) needs { Dom } {
     }
 }
 
-pub fn box_nodes(boxes: [BoxNode], exiting: bool, breaks: bool) -> Vec<u32> {
+pub fn box_nodes(boxes: [BoxNode], breaks: bool) -> Vec<u32> {
     let out: Vec<u32> = []
     for b in boxes {
-        if b.exiting == exiting && (breaks || b.segment.string != "\n") { out.push(b.node) }
+        if !b.exiting && (breaks || b.segment.string != "\n") { out.push(b.node) }
     }
     out
 }
