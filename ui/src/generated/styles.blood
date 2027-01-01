@@ -1619,4 +1619,7 @@ img.ui-avatar[data-initials]::after {
   .ui-account-trigger__badge {
     transition: none;
   }
-}"#
+}
+
+/* As Torph lays it out, so the text stays in place when Torph takes over. */
+ui-morph { display: inline-block; vertical-align: top; white-space: pre; }"#

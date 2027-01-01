@@ -72,7 +72,7 @@ SOFTWARE.
 
 ## Torph
 
-The text morph engine, its plugins, the browser primitives and stylesheet are ports of Torph 0.2.0 (https://github.com/lochie/torph).
+`assets/torph/` is Torph 0.2.0 (https://github.com/lochie/torph) from npm, with its effects joined into one file by `script/torph.sh`. `src/morph.blood` and `assets/morph.js` put it on a page.
 
 ```
 MIT License

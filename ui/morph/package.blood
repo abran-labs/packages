@@ -1,6 +1,0 @@
-/// The shared Torph engine. The base and full packages export it to WebAssembly.
-Package {
-    name: "abran.ui.morph"
-    caps: []
-    ffi: Ffi { symbols: ["dom_*"] }
-}

@@ -1,4 +1,21 @@
+/// Text that animates when it changes, with Torph (https://torph.dev). `assets/morph.js` runs it.
 namespace abran.ui
+
+pub struct MorphOptions {
+    /// In milliseconds. A spring takes its own time.
+    pub duration: u32 = 400u32
+    pub ease: Option<MorphEase> = .None
+    pub disabled: bool = false
+    pub respect_reduced_motion: bool = true
+    pub will_change: bool = false
+    pub debug: bool = false
+    /// `.None` is `classic`. `.Some([])` turns off every plugin.
+    pub plugins: Option<Vec<MorphPlugin>> = .None
+}
+
+// Both hold JSON from the start, so a site's WebAssembly only has the code for the ones it uses.
+pub struct MorphEase { priv json: str }
+pub struct MorphPlugin { priv json: str }
 
 @derive(Copy)
 pub struct MorphSpring {
@@ -7,24 +24,6 @@ pub struct MorphSpring {
     pub mass: f64 = 1.0
     pub precision: f64 = 0.001
 }
-
-pub enum MorphEase { Default, Css(str), Spring(MorphSpring) }
-
-pub struct MorphOptions {
-    pub duration: f64 = 400.0
-    pub ease: MorphEase = .Default
-    /// Locale for word and grapheme boundaries. Pass already formatted text for numbers.
-    pub locale: str = "en"
-    pub decimal: str = "."
-    pub disabled: bool = false
-    pub respect_reduced_motion: bool = true
-    pub will_change: bool = false
-    pub debug: bool = false
-    /// `.None` uses `classic`; `.Some([])` turns off every plugin.
-    pub plugins: Option<Vec<MorphPlugin>> = .None
-}
-
-pub struct MorphPlugin { priv line: str }
 
 @derive(Copy)
 pub enum MorphDirection { Up, Down }
@@ -46,23 +45,32 @@ pub struct MorphMask {
     pub clear: f64 = 0.25
 }
 
-priv fn morph_direction(direction: MorphDirection) -> str {
-    match direction { .Up => "up", .Down => "down" }
+priv fn morph_json(fields: [(str, str)]) -> str {
+    let out = "{"
+    for i in 0..fields.len() {
+        if i > 0 { out.push(",") }
+        out.push("\"${fields[i].0}\":${fields[i].1}")
+    }
+    out.push("}")
+    out
 }
 
-priv fn morph_flag(on: bool) -> str { if on { "1" } else { "0" } }
+priv fn morph_plugin(name: str, options: [(str, str)] = []) -> MorphPlugin {
+    MorphPlugin { json: "[\"${name}\",${morph_json(options)}]" }
+}
 
-priv fn morph_plugin(name: str, args: [str] = []) -> MorphPlugin {
-    let line = "plugin=$name\n"
-    if !args.is_empty() {
-        line = "plugin=$name"
-        for arg in args {
-            line.push("|")
-            line.push(arg.replace("\\", "\\\\").replace("|", "\\|").replace("\n", "\\n"))
-        }
-        line.push("\n")
-    }
-    MorphPlugin { line }
+priv fn morph_direction(name: str, direction: MorphDirection) -> MorphPlugin {
+    morph_plugin(name, [("direction", match direction { .Up => "\"up\"", .Down => "\"down\"" })])
+}
+
+/// Any CSS easing, such as "ease-out".
+pub fn MorphEase.css(easing: str) -> MorphEase { MorphEase { json: std.json.encode(easing) } }
+
+pub fn MorphEase.spring(s: MorphSpring = MorphSpring {}) -> MorphEase {
+    MorphEase { json: morph_json([
+        ("stiffness", std.json.encode(s.stiffness)), ("damping", std.json.encode(s.damping)),
+        ("mass", std.json.encode(s.mass)), ("precision", std.json.encode(s.precision)),
+    ]) }
 }
 
 pub fn MorphPlugin.classic() -> MorphPlugin { morph_plugin("classic") }
@@ -72,114 +80,107 @@ pub fn MorphPlugin.numbers() -> MorphPlugin { morph_plugin("numbers") }
 pub fn MorphPlugin.scale() -> MorphPlugin { morph_plugin("scale") }
 
 pub fn MorphPlugin.blur(amount: str = "0.1em", rise: str = "0.35em", stagger: f64 = 0.15) -> MorphPlugin {
-    morph_plugin("blur", [amount.clone(), rise.clone(), "$stagger"])
+    morph_plugin("blur", [("amount", std.json.encode(amount)), ("rise", std.json.encode(rise)), ("stagger", std.json.encode(stagger))])
 }
 
 pub fn MorphPlugin.caseless() -> MorphPlugin { morph_plugin("caseless") }
 
 pub fn MorphPlugin.countup(time: f64 = 1000.0, steps: u64 = 24) -> MorphPlugin {
-    morph_plugin("countup", ["$time", "$steps"])
+    morph_plugin("countup", [("time", std.json.encode(time)), ("steps", "$steps")])
 }
 
-pub fn MorphPlugin.dissolve(grain: f64 = 0.3) -> MorphPlugin { morph_plugin("dissolve", ["$grain"]) }
+pub fn MorphPlugin.dissolve(grain: f64 = 0.3) -> MorphPlugin { morph_plugin("dissolve", [("grain", std.json.encode(grain))]) }
 
 pub fn MorphPlugin.flap(glyphs: str = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:", flips: u64 = 6) -> MorphPlugin {
-    morph_plugin("flap", [glyphs.clone(), "$flips"])
+    morph_plugin("flap", [("glyphs", std.json.encode(glyphs)), ("flips", "$flips")])
 }
 
 pub fn MorphPlugin.glitch(colors: [str; 2] = ["#ff2a6d", "#05d9e8"], cuts: u64 = 7) -> MorphPlugin {
-    morph_plugin("glitch", [colors[0].clone(), colors[1].clone(), "$cuts"])
+    morph_plugin("glitch", [("colors", "[${std.json.encode(colors[0])},${std.json.encode(colors[1])}]"), ("cuts", "$cuts")])
 }
 
 pub fn MorphPlugin.inflate(overshoot: f64 = 0.2, stagger: f64 = 0.1) -> MorphPlugin {
-    morph_plugin("inflate", ["$overshoot", "$stagger"])
+    morph_plugin("inflate", [("overshoot", std.json.encode(overshoot)), ("stagger", std.json.encode(stagger))])
 }
 
-pub fn MorphPlugin.lookalike(
-    families: [str] = ["OQØ0Dθo°", "Il1|!iíjJ", "S5$$sz2Z", "B83&Ee", "A4ΛVvuUnm", "G6bCc(", "T7Yy+t", "g9qpPR", "a@d", "hkKXx", "rfF", "wWM"],
-    rate: f64 = 45.0,
-) -> MorphPlugin {
-    morph_plugin("lookalike", [std.text.join(families.to_vec(), "\n"), "$rate"])
+/// `families` are letters that look alike. Without any, Torph's own are used.
+pub fn MorphPlugin.lookalike(families: [str] = [], rate: f64 = 45.0) -> MorphPlugin {
+    let options: Vec<(str, str)> = [("rate", std.json.encode(rate))]
+    if !families.is_empty() { options.push(("families", "[${std.text.join([std.json.encode(family) for family in families], ",")}]")) }
+    morph_plugin("lookalike", options)
 }
 
 pub fn MorphPlugin.mask(o: MorphMask = MorphMask {}) -> MorphPlugin {
-    let by = match o.cascade { .Word => "word", .Line => "line" }
     let side = match o.from { .Below => "below", .Above => "above", .Left => "left", .Right => "right", .Auto => "auto" }
-    morph_plugin("mask", ["${o.tilt}", "${o.stagger}", by, morph_flag(o.letters), side, morph_flag(o.bounce), "${o.clear}"])
+    morph_plugin("mask", [
+        ("tilt", std.json.encode(o.tilt)), ("stagger", std.json.encode(o.stagger)),
+        ("cascade", match o.cascade { .Word => "\"word\"", .Line => "\"line\"" }), ("letters", "${o.letters}"),
+        ("from", "\"$side\""), ("bounce", "${o.bounce}"), ("clear", std.json.encode(o.clear)),
+    ])
 }
 
-pub fn MorphPlugin.neon(color: str = "currentColor") -> MorphPlugin { morph_plugin("neon", [color.clone()]) }
+pub fn MorphPlugin.neon(color: str = "currentColor") -> MorphPlugin { morph_plugin("neon", [("color", std.json.encode(color))]) }
 
 pub fn MorphPlugin.odometer(trend: MorphTrend = .Auto) -> MorphPlugin {
-    let word = match trend { .Auto => "auto", .Up => "up", .Down => "down" }
-    morph_plugin("odometer", [word])
+    morph_plugin("odometer", [("trend", match trend { .Auto => "\"auto\"", .Up => "\"up\"", .Down => "\"down\"" })])
 }
 
 pub fn MorphPlugin.redline(linger: f64 = 1.5, removed: str = "#ff6b6b", added: str = "#6bdc8b") -> MorphPlugin {
-    morph_plugin("redline", ["$linger", removed.clone(), added.clone()])
+    morph_plugin("redline", [("linger", std.json.encode(linger)), ("removed", std.json.encode(removed)), ("added", std.json.encode(added))])
 }
 
-pub fn MorphPlugin.reveal(stagger: f64 = 0.08) -> MorphPlugin { morph_plugin("reveal", ["$stagger"]) }
-pub fn MorphPlugin.ripple(spread: f64 = 0.06) -> MorphPlugin { morph_plugin("ripple", ["$spread"]) }
-pub fn MorphPlugin.roll(direction: MorphDirection = .Up) -> MorphPlugin { morph_plugin("roll", [morph_direction(direction)]) }
-/// Key a line by what precedes its first `separator`, or by the whole line if empty.
-pub fn MorphPlugin.rows(separator: str = "") -> MorphPlugin { morph_plugin("rows", [separator.clone()]) }
+pub fn MorphPlugin.reveal(stagger: f64 = 0.08) -> MorphPlugin { morph_plugin("reveal", [("stagger", std.json.encode(stagger))]) }
+pub fn MorphPlugin.ripple(spread: f64 = 0.06) -> MorphPlugin { morph_plugin("ripple", [("spread", std.json.encode(spread))]) }
+pub fn MorphPlugin.roll(direction: MorphDirection = .Up) -> MorphPlugin { morph_direction("roll", direction) }
+
+/// Lines keep their box when they change places. What comes before `separator` tells them apart, or the whole line without one.
+pub fn MorphPlugin.rows(separator: str = "") -> MorphPlugin { morph_plugin("rows", [("separator", std.json.encode(separator))]) }
 
 pub fn MorphPlugin.scramble(glyphs: str = "abcdefghijklmnopqrstuvwxyz0123456789", rate: f64 = 40.0, stagger: f64 = 0.08) -> MorphPlugin {
-    morph_plugin("scramble", [glyphs.clone(), "$rate", "$stagger"])
+    morph_plugin("scramble", [("glyphs", std.json.encode(glyphs)), ("rate", std.json.encode(rate)), ("stagger", std.json.encode(stagger))])
 }
 
-pub fn MorphPlugin.shatter(spread: f64 = 0.5) -> MorphPlugin { morph_plugin("shatter", ["$spread"]) }
-pub fn MorphPlugin.slot(direction: MorphDirection = .Up) -> MorphPlugin { morph_plugin("slot", [morph_direction(direction)]) }
-pub fn MorphPlugin.smoke(rise: f64 = 1.4) -> MorphPlugin { morph_plugin("smoke", ["$rise"]) }
+pub fn MorphPlugin.shatter(spread: f64 = 0.5) -> MorphPlugin { morph_plugin("shatter", [("spread", std.json.encode(spread))]) }
+pub fn MorphPlugin.slot(direction: MorphDirection = .Up) -> MorphPlugin { morph_direction("slot", direction) }
+pub fn MorphPlugin.smoke(rise: f64 = 1.4) -> MorphPlugin { morph_plugin("smoke", [("rise", std.json.encode(rise))]) }
 
 pub fn MorphPlugin.squash(stretch: f64 = 0.5, hop: str = "0.6em") -> MorphPlugin {
-    morph_plugin("squash", ["$stretch", hop.clone()])
+    morph_plugin("squash", [("stretch", std.json.encode(stretch)), ("hop", std.json.encode(hop))])
 }
 
-pub fn MorphPlugin.stamp(lift: f64 = 1.8) -> MorphPlugin { morph_plugin("stamp", ["$lift"]) }
+pub fn MorphPlugin.stamp(lift: f64 = 1.8) -> MorphPlugin { morph_plugin("stamp", [("lift", std.json.encode(lift))]) }
 pub fn MorphPlugin.tokens() -> MorphPlugin { morph_plugin("tokens") }
 
 pub fn MorphPlugin.trend(up: str = "#4ade80", down: str = "#ff6b6b") -> MorphPlugin {
-    morph_plugin("trend", [up.clone(), down.clone()])
+    morph_plugin("trend", [("up", std.json.encode(up)), ("down", std.json.encode(down))])
 }
 
-pub fn MorphPlugin.typewriter(keystroke: f64 = 45.0) -> MorphPlugin { morph_plugin("typewriter", ["$keystroke"]) }
+pub fn MorphPlugin.typewriter(keystroke: f64 = 45.0) -> MorphPlugin { morph_plugin("typewriter", [("keystroke", std.json.encode(keystroke))]) }
 
 pub fn MorphPlugin.wave(height: str = "0.6em", stagger: f64 = 0.12) -> MorphPlugin {
-    morph_plugin("wave", [height.clone(), "$stagger"])
+    morph_plugin("wave", [("height", std.json.encode(height)), ("stagger", std.json.encode(stagger))])
 }
 
 pub fn MorphPlugin.words() -> MorphPlugin { morph_plugin("words") }
 
-/// The value of `data-ui-morph-options`, for HTML not drawn with `text_morph`.
-pub fn MorphOptions.encode(o: MorphOptions) -> str {
-    let out = ""
-    if o.duration != 400.0 { out.push("duration=${o.duration}\n") }
-    match o.ease {
-        .Default => {},
-        .Css(ease) => { out.push("ease=${ease.replace("\n", " ")}\n") },
-        .Spring(s) => { out.push("spring=${s.stiffness} ${s.damping} ${s.mass} ${s.precision}\n") },
-    }
-    if o.decimal != "." { out.push("decimal=${o.decimal.replace("\n", "")}\n") }
-    if o.disabled { out.push("disabled=1\n") }
-    if !o.respect_reduced_motion { out.push("reduced=0\n") }
-    if o.will_change { out.push("will-change=1\n") }
-    if o.debug { out.push("debug=1\n") }
-    if o.plugins is .Some(plugins) {
-        if plugins.is_empty() { out.push("plugin=\n") }
-        for plugin in plugins { out.push(plugin.line) }
-    }
-    out
+/// The value of `data-ui-morph`, for a `<ui-morph>` in HTML that `text_morph` didn't write.
+pub fn MorphOptions.json(o: MorphOptions) -> str {
+    let fields: Vec<(str, str)> = []
+    if o.duration != 400u32 { fields.push(("duration", "${o.duration}")) }
+    if o.ease is .Some(ease) { fields.push(("ease", ease.json.clone())) }
+    if o.disabled { fields.push(("disabled", "true")) }
+    if !o.respect_reduced_motion { fields.push(("respectReducedMotion", "false")) }
+    if o.will_change { fields.push(("willChange", "true")) }
+    if o.debug { fields.push(("debug", "true")) }
+    if o.plugins is .Some(plugins) { fields.push(("plugins", "[${std.text.join([plugin.json.clone() for plugin in plugins], ",")}]")) }
+    morph_json(fields)
 }
 
-/// Render plain text that animates when it changes. `cursor` is the optional caret in UTF-16 units.
+/// Text that animates when it changes. Format numbers first. `cursor` is where the caret is, when the text is being typed.
 pub fn text_morph<M: std.Storable>(mut v: web.View<M>, text: str, options: MorphOptions = MorphOptions {}, cursor: Option<u64> = .None) {
     v.el("ui-morph") { v =>
-        v.attr("style", "white-space: pre-wrap")
-        let encoded = options.encode()
-        if !encoded.is_empty() { v.attr("data-ui-morph-options", encoded) }
-        if options.locale != "en" { v.attr("lang", options.locale) }
+        let json = options.json()
+        if json != "{}" { v.attr("data-ui-morph", json) }
         if cursor is .Some(at) { v.attr("data-ui-morph-cursor", "$at") }
         v.text(text)
     }

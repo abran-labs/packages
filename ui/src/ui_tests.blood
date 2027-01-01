@@ -74,3 +74,9 @@ test "the way to a submenu is the wedge from where the pointer left its row" {
     assert on_the_way(260.0, 120.0, left, 200.0, 135.0)
     assert !on_the_way(260.0, 120.0, left, 280.0, 120.0)
 }
+
+test "a morph's options reach Torph as JSON" {
+    let options = MorphOptions { duration: 250u32, ease: .Some(MorphEase.spring(MorphSpring { stiffness: 265.5 })), plugins: .Some([MorphPlugin.rows(":"), MorphPlugin.flap(" \"|\\")]) }
+    assert options.json() == r#"{"duration":250,"ease":{"stiffness":265.5,"damping":10.0,"mass":1.0,"precision":0.001},"plugins":[["rows",{"separator":":"}],["flap",{"glyphs":" \"|\\","flips":6}]]}"#
+    assert MorphOptions {}.json() == "{}"
+}

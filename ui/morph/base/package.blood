@@ -1,7 +1,0 @@
-/// Browser exports for the classic text morph plugins.
-Package {
-    name: "abran.ui.morph.base"
-    caps: []
-    deps: [Dep { name: "abran.ui.morph", allow_ffi: true }]
-    ffi: Ffi { symbols: ["morph_*"], common: Link { ld_flags: ["--allow-undefined"] } }
-}

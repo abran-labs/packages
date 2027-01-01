@@ -54,21 +54,15 @@ Give every page the same header, stylesheets and scripts, so links switch pages 
 
 ## Text that morphs
 
-Keep an ordinary `str` in island state. Letters slide and fade and digits roll when it changes:
+`text_morph` animates text when it changes, with [Torph](https://torph.dev). Use it in an island and change the text as usual:
 
 ```blood
-s.label = "Saved"
 abran.ui.text_morph(mut v, s.label)
 ```
 
-To change the effect, pass `plugins: .Some([abran.ui.MorphPlugin.odometer()])` or another
-[`MorphPlugin`](src/morph.blood). Use `MorphOptions` for duration, easing, springs and reduced motion.
-Pass already formatted text for numbers. `abran.ui.MorphPlugin.rows(":")` keys each line by the part before the colon; by default it uses the whole line.
-`MorphMask.from` accepts a side or `.Auto`, not a callback.
+Letters that stay slide to their new place and digits roll. For another effect, pass `plugins: .Some([abran.ui.MorphPlugin.odometer()])`. All of them, and the options for speed, easing and reduced motion, are in [`src/morph.blood`](src/morph.blood). Format numbers first.
 
-Outside an island, set the `<ui-morph>` element's `textContent`. Listen for bubbling
-`ui-morph-start`, `ui-morph-complete` and `ui-morph-cancel` events. No extra setup with `assets.head()`:
-the text works without scripts, and the morph code loads only when a morph appears.
+It works on any page with `assets.head()`. Torph is about 22 KB, or 32 KB with an effect that isn't built in, and only pages with a `text_morph` download it. The element sends `ui-morph-start`, `ui-morph-complete` and `ui-morph-cancel` events.
 
 ## Logo and name
 

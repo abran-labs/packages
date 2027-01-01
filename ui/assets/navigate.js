@@ -13,19 +13,18 @@ const here = () => location.pathname + location.search;
 
 if (header) start();
 
-// Registered even without a header: later island draws and page swaps both connect the element.
-function loadMorph(src) {
-  if (customElements.get("ui-morph")) return;
-  let pending, driver;
+// Called with the addresses of `assets/morph.js` and Torph. Pages without a `<ui-morph>` never fetch them.
+function loadMorph(...files) {
+  let ready, morph;
   customElements.define("ui-morph", class extends HTMLElement {
-    connectedCallback() {
-      if (driver) driver.connect(this);
-      else {
-        pending ??= import(src).then(m => driver = m.morph).catch(error => console.error("ui-morph:", error));
-        pending.then(() => { if (this.isConnected) driver?.connect(this); });
-      }
+    async connectedCallback() {
+      ready ??= Promise.all(files.map((file) => import(file))).then(([m]) => (morph = m));
+      await ready;
+      if (this.isConnected) morph.connect(this);
     }
-    disconnectedCallback() { driver?.disconnect(this); }
+    disconnectedCallback() {
+      morph?.disconnect(this);
+    }
   });
 }
 

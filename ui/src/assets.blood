@@ -23,14 +23,15 @@ pub fn publish(put: (str, move Vec<u8>) -> str) -> Assets {
     }
     css.push("\n\n")
     css.push(STYLES)
-    let morph_base = put("morph-base.wasm", std.enc.base64_decode_vec(std.bytes.of_str(MORPH_BASE_WASM), .Standard) ?? [])
-    let morph_full = put("morph-full.wasm", std.enc.base64_decode_vec(std.bytes.of_str(MORPH_FULL_WASM), .Standard) ?? [])
-    let morph = put("morph.js", std.bytes.of_str("${MORPH_JS}\nexport const morph = installMorph(${std.json.encode(morph_base)}, ${std.json.encode(morph_full)}, ${std.json.encode(MORPH_CSS)});\n"))
+    let torph = put("torph.js", std.bytes.of_str(TORPH_JS))
+    let at = std.json.encode(torph)
+    let effects = put("torph-effects.js", std.bytes.of_str(TORPH_EFFECTS_JS.replace("\"torph\"", at)))
+    let morph = put("morph.js", std.bytes.of_str(MORPH_JS.replace("\"torph\"", at).replace("\"torph-effects\"", std.json.encode(effects))))
     Assets {
         styles: put("ui.css", std.bytes.of_str(css)),
         font,
         canvas: put("blood-canvas2d.js", std.bytes.of_str(CANVAS2D_JS)),
-        navigate: put("navigate.js", std.bytes.of_str("${NAVIGATE_JS}\nloadMorph(${std.json.encode(morph)});\n")),
+        navigate: put("navigate.js", std.bytes.of_str("${NAVIGATE_JS}\nloadMorph(${std.json.encode(morph)}, $at);\n")),
     }
 }
 
