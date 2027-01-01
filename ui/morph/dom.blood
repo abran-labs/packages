@@ -22,6 +22,10 @@ pub extern service Dom {
     fn has_attr(node: u32, name: [u8]) -> bool = "dom_has_attr"
     /// `css` with every `@` replaced by the next of `args`. Empty removes the property.
     fn style(node: u32, name: [u8], css: [u8], args: [f64]) = "dom_style"
+    /// Measured CSS-pixel widths, with NaN for boxes that need no width.
+    fn widths(nodes: [u32], values: [f64]) = "dom_widths"
+    /// Pin one exiting box at its detached measurement; `matrix` keeps its non-translation transform.
+    fn pin(node: u32, values: [f64], matrix: bool) = "dom_pin"
 
     // Layout
     /// x, y, width and height on screen for each node.

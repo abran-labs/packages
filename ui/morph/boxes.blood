@@ -214,9 +214,9 @@ pub fn box_layout(text: u32, segments: [Segment]) -> BoxLayout needs { Dom } {
 
 pub fn box_fit(nodes: [u32], layout: BoxLayout) needs { Dom } {
     let sizes = fit(layout.rects, layout.axes, layout.rtl)
-    for i in 0..sizes.len() {
-        if sizes[i] is .Some(w) { box_style(nodes[i], "width", "@px", [w]) }
-    }
+    let widths = Vec.with_capacity<f64>(sizes.len())
+    for size in sizes { widths.push(size ?? std.f64.NAN) }
+    Dom.widths(nodes, widths)
 }
 
 pub fn box_nodes(boxes: [BoxNode], breaks: bool) -> Vec<u32> {
@@ -298,20 +298,7 @@ pub fn box_detach(mut boxes: Vec<BoxNode>, nodes: [u32], raw: [f64], cancel: boo
         }
         let at = 9 * i
         boxes[k].exiting = true
-        box_attr(n, "ui-morph-exiting")
-        box_style(n, "position", "absolute")
-        box_style(n, "pointer-events", "none")
-        box_style(n, "left", "@px", [raw[at]])
-        box_style(n, "top", "@px", [raw[at + 1]])
-        box_style(n, "width", "@px", [raw[at + 2]])
-        box_style(n, "height", "@px", [raw[at + 3]])
-        box_style(n, "opacity", "@", [raw[at + 4]])
-        let a = raw[at + 5]
-        let b = raw[at + 6]
-        let c = raw[at + 7]
-        let d = raw[at + 8]
-        if a != 1.0 || b != 0.0 || c != 0.0 || d != 1.0 {
-            box_style(n, "transform", "matrix(@, @, @, @, 0, 0)", [a, b, c, d])
-        } else { box_style(n, "transform", "") }
+        let matrix = raw[at + 5] != 1.0 || raw[at + 6] != 0.0 || raw[at + 7] != 0.0 || raw[at + 8] != 1.0
+        Dom.pin(n, raw[at..at + 9], matrix)
     }
 }

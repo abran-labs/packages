@@ -508,6 +508,30 @@ function browserDom(memory, wake) {
         if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
       } else if (style[name] !== value) style[name] = value;
     },
+    dom_widths(np, nl, vp, vl) {
+      const ids = view(4, np, nl), widths = view(8, vp, vl);
+      for (let i = 0; i < widths.length; i++) {
+        const width = widths[i];
+        if (Number.isNaN(width)) continue;
+        const style = get(ids[i]).style, value = `${width}px`;
+        if (style.width !== value) style.width = value;
+      }
+    },
+    dom_pin(id, ptr, len, scaled) {
+      const node = get(id), style = node.style, v = view(8, ptr, len);
+      node.setAttribute(prefix + "exiting", "");
+      if (style.position !== "absolute") style.position = "absolute";
+      if (style.pointerEvents !== "none") style.pointerEvents = "none";
+      const left = `${v[0]}px`, top = `${v[1]}px`, width = `${v[2]}px`, height = `${v[3]}px`;
+      if (style.left !== left) style.left = left;
+      if (style.top !== top) style.top = top;
+      if (style.width !== width) style.width = width;
+      if (style.height !== height) style.height = height;
+      const opacity = String(v[4]);
+      if (style.opacity !== opacity) style.opacity = opacity;
+      const transform = scaled ? `matrix(${v[5]}, ${v[6]}, ${v[7]}, ${v[8]}, 0, 0)` : "";
+      if (style.transform !== transform) style.transform = transform;
+    },
     dom_rects(np, nl, op, ol) {
       const ids = view(4, np, nl), out = view(8, op, ol);
       for (let i = 0; i < ids.length; i++) putRect(out, i * 4, get(ids[i]).getBoundingClientRect());
