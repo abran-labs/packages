@@ -162,7 +162,7 @@ pub fn EngineUnit.begin(mut u: EngineUnit, plugins: [Plugin], update: EngineUpda
     true
 }
 
-priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, cursor: Option<u64>) -> RenderWork needs { Dom } {
+priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut work: RenderWork) needs { Dom } {
     let root = u.root
     let old: Option<ContainerSize> = if u.initial { .None } else { .Some(container_size(root)) }
     let style = Vec.filled<f64>(8, 0.0)
@@ -177,14 +177,14 @@ priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, 
         }
     }
     provide { Browser(root) } {
-        let result = render_segments(u, plugins, mut ids, value, cursor)
+        let result = render_segments(u, plugins, mut ids, work.value, work.cursor)
         let (diffed, splits) = (move result.segments, move result.splits)
         let empty = diffed.is_empty()
         if empty { diffed.push(Segment { id: "empty", string: "​" }) }
         let drawn: str = ""
         for s in diffed { drawn.push(s.string) }
-        let drawn = box_spaced(drawn, value)
-        let boxed = engine_boxed(plugins, value)
+        let drawn = box_spaced(drawn, work.value)
+        let boxed = engine_boxed(plugins, work.value)
         let runs = Runs { before: [], after: [] }
         if !boxed {
             if u.rest != 0 { runs = stable_runs(u.previous, diffed) }
@@ -196,10 +196,16 @@ priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, 
         }
         let joined = join_runs(diffed, runs.after)
         let segments = ligate(joined.segments, shaping)
-        let work = RenderWork {
-            value: value.clone(), drawn, old, shaping, diffed: move diffed, segments: move segments,
-            parts: move joined.parts, splits: move splits, empty, boxed, old_height: style[1],
-        }
+        work.drawn = move drawn
+        work.old = old
+        work.shaping = shaping
+        work.diffed = move diffed
+        work.segments = move segments
+        work.parts = move joined.parts
+        work.splits = move splits
+        work.empty = empty
+        work.boxed = boxed
+        work.old_height = style[1]
         if old.is_some() {
             work.clip = render_clip(u, plugins, font, style, work.segments)
             if u.rest != 0 {
@@ -214,7 +220,6 @@ priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, 
                 work.reopen = render_letters(u, reopened, style[6] != 0.0)
             }
         }
-        move work
     }
 }
 
@@ -330,7 +335,7 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
     let root = u.root
     match w.phase {
         0 => {
-            w = render_read(u, plugins, mut ids, w.value, w.cursor)
+            render_read(u, plugins, mut ids, mut w)
             if u.latest.is_empty() {
                 for p in plugins { u.latest.push(if p.name == "odometer" { "wheel-up" } else { "" }) }
             }
