@@ -4,8 +4,8 @@
 namespace abran.ui.generate
 
 /// In cascade order. "themes" comes from themes/*.json.
-priv const SHEETS: [str; 20] = [
-    "tokens", "themes", "base", "stars", "panel", "table", "code", "button", "icon-button", "keys",
+priv const SHEETS: [str; 21] = [
+    "tokens", "themes", "base", "stars", "panel", "image", "table", "code", "button", "icon-button", "keys",
     "tooltip", "menu", "field", "switch", "dialog", "sheet", "header", "nav", "footer", "account-menu",
 ]
 

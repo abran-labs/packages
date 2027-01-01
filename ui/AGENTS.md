@@ -8,6 +8,7 @@ The shared look of the AbranLabs websites, for sites built with `blood-web`. The
 | Greys, shadows, fonts, sizes | `src/css/tokens.css` |
 | How a component looks | `src/css/<name>.css`; a new file also goes in `SHEETS` in `generate/main.blood` |
 | How it behaves | `src/<name>.blood` |
+| Preparing page images | `script/media.blood`, run from a site's folder as in the README |
 | The demo pages | `gallery/` |
 
 ## Build and see it
@@ -24,6 +25,8 @@ python3 -m http.server 4747 --bind 127.0.0.1 -d target/gallery
 ```
 
 `/` is the demo as a guest and `/user/` signed in. Check a visual change at 1440px and 375px, in `blood` (light text on the accent) and `lunar` (very pale accent).
+
+The media command runs as a single file from an installed package, outside the workspace build. Test it with `bash ui/script/test-media.sh` (ImageMagick 7 with AVIF and WebP). To update the gallery example, run `blood run ../script/media.blood -- banner ../../.github/assets/ui-banner.svg` in `ui/gallery/`.
 
 ## How it works
 

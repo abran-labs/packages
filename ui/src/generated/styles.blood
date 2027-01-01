@@ -283,6 +283,10 @@ a.ui-panel:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2p
 }
 @media (prefers-reduced-motion: reduce) { a.ui-panel, .ui-sidenav a { transition: none; } }
 
+/* The <picture> itself takes no space, so a site styles only the <img>. */
+.ui-image { display: contents; }
+:where(.ui-image > img) { max-width: 100%; height: auto; }
+
 /* <div class="ui-table-scroll" tabindex="0" role="region" aria-label="…"><table class="ui-table"> */
 .ui-table-scroll { max-width: 100%; overflow-x: auto; }
 .ui-table-scroll:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2px; }

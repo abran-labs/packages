@@ -61,6 +61,38 @@ brand: .Some(abran.ui.Brand { name: "Arisuna", logo: web.Html.trusted("<svg ...>
 brand: .Some(abran.ui.Brand { name: "Arisuna", image: "/logo.png" })                   // any picture
 ```
 
+## Page images
+
+Run this from the folder with your site's `package.blood`. The command uses the copy of `abran.ui` pinned by your site. You need `jq` and ImageMagick 7 with AVIF and WebP on the computer preparing the images.
+
+```sh
+media() {
+  local ui
+  ui=$(blood pkg info abran.ui --json | jq -er '.cache_path') || return
+  blood run "$ui/script/media.blood" -- "$@"
+}
+media team/suna ~/Pictures/suna.png --trim
+media --check
+```
+
+Commit `public/media/` and the generated `media.blood` in your source folder. Set `site.public_dir = "public"` and use the constant from that file:
+
+```blood
+abran.ui.image(mut v, media.TEAM_SUNA, "Suna holding a sword", sizes: "min(400px, 100vw)")
+```
+
+`image` sets the dimensions and lets the browser choose a width and format. Describe the picture where you use it. Pass `""` for decoration. `sizes` tells the browser how much space the image gets on the page (default `100vw`). Use `lazy: true` for pictures below the fold.
+
+- The command makes 720px and 1064px AVIF and WebP files. It caps widths at the original and combines duplicates. For a wide banner, add `--widths 1280,1920`. `--trim` crops a uniform border, including transparent padding.
+- Use the same name to replace a picture. To remove one, delete its files and run `media` without arguments. `media --check` verifies hashes, pairs and the generated list without writing anything. Builds and servers only need the committed files.
+- Reserve `public/media/` for these pictures. Keep fixed addresses such as `/favicon.svg` and `/og.png` directly in `public/`. Keep originals with the artwork. Large video, audio, models and downloads go in separate file storage, with one base URL per site.
+
+Each filename includes a hash of its contents. Cache these URLs for a year. In Caddy, exclude `/media/*` from any catch-all `no-cache` rule and add:
+
+```caddyfile
+header /media/* Cache-Control "public, max-age=31536000, immutable"
+```
+
 ## Themes
 
 `nova`, `apex`, `void`, `nebula`, `solstice`, `aurora`, `lunar` and `blood`. Give one to `page` and `stars`, or set `data-ui-theme` on any element for just that part of the page. Use the `--ui-*` colours in your own CSS, and it follows the theme.
