@@ -306,9 +306,11 @@ pub fn EngineUnit.abort_actions(mut u: EngineUnit, all: bool) needs { Dom } {
                     u.jobs[i].wake = .Play { animation, remove: node, ghost, hurry: 0.0 }
                 }
             }
-            .Beats(_, a) => {
+            .Beats(steps, a) => {
                 if a != 0 {
-                    Dom.cancel(a)
+                    // An odometer turn is aborted; a flap already in flight may finish,
+                    // but its following faces must never write into the next value.
+                    if all || steps.beats[steps.index].cancel { Dom.cancel(a) }
                     Dom.release(a)
                 }
                 remove = true
