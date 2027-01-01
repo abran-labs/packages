@@ -7,7 +7,7 @@
 ## Install
 
 ```sh
-blood pkg add github:abran-labs/packages@ui-v0.0.5 --path ui --name abran.ui
+blood pkg add github:abran-labs/packages@ui-v0.0.7 --path ui --name abran.ui
 blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web
 blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web/build --name web.build --caps .Fs --caps .Stdio
 ```
@@ -62,6 +62,15 @@ abran.ui.text_morph(mut v, "label", s.label)  // where it is drawn, with a name 
 ```
 
 It needs `true` as the last argument of `web.host.dispatch_all_prod` in `bw_call`, or nothing moves.
+
+## Logo and name
+
+Give the header a `brand` to show your logo and name in the left corner. It links to your home page, or to `href`.
+
+```blood
+brand: .Some(abran.ui.Brand { name: "Arisuna", logo: web.Html.trusted("<svg ...>") })  // an SVG, in the text colour
+brand: .Some(abran.ui.Brand { name: "Arisuna", image: "/logo.png" })                   // any picture
+```
 
 ## Themes
 
