@@ -18,18 +18,34 @@ function remember(cache, key, make, limit = 256) {
 }
 
 function table() {
-  // A completed WAAPI callback can outlive the node and animation it refers to.
-  // Reusing its number would let it remove or release an unrelated live object.
-  const values = new Map();
-  let next = 0;
+  // Reuse slots, not handles: a WAAPI callback can still refer to a freed slot.
+  const values = [undefined], stamps = [0], free = [];
+  const step = 1 << 20, mask = step - 1;
   return {
-    get: id => values.get(id >>> 0),
-    add(value) {
-      do { next = (next + 1) >>> 0; } while (next === 0 || values.has(next));
-      values.set(next, value);
-      return next;
+    get(id) {
+      id >>>= 0;
+      const at = id & mask;
+      return stamps[at] === id ? values[at] : undefined;
     },
-    drop: id => values.delete(id >>> 0),
+    add(value) {
+      const at = free.pop() ?? values.length;
+      if (at > mask) throw new RangeError("ui-morph handle table is full");
+      const id = stamps[at] ?? at;
+      stamps[at] = id;
+      values[at] = value;
+      return id;
+    },
+    drop(id) {
+      id >>>= 0;
+      const at = id & mask;
+      if (stamps[at] !== id || values[at] === undefined) return;
+      values[at] = undefined;
+      // Retire this slot on wrap rather than aliasing its first handle.
+      if (id <= 0xffffffff - step) {
+        stamps[at] = id + step;
+        free.push(at);
+      }
+    },
   };
 }
 
@@ -337,6 +353,7 @@ function browserDom(memory, wake) {
     return snapshots.size ? running.get(node) ?? [] : node.getAnimations();
   }
   function releaseMotion(id) {
+    id >>>= 0;
     const entry = motions.get(id);
     if (!entry) return;
     entry.ids.delete(id);
@@ -415,7 +432,8 @@ function browserDom(memory, wake) {
       && anim.playState !== "finished" && anim.playState !== "idle";
   }
 
-  const fonts = [undefined], fontIds = new Map(), formats = new Map(), segmenters = new Map();
+  const fonts = [undefined], fontIds = new Map(), fontCaches = new Map();
+  const formats = new Map(), segmenters = new Map();
   let ruler, pixels, watchingFonts, range, reduced, features;
   function fontId(root) {
     const name = fontOf(getComputedStyle(root));
@@ -423,18 +441,17 @@ function browserDom(memory, wake) {
     if (known) return known;
     if (!watchingFonts && document.fonts) {
       watchingFonts = true;
-      document.fonts.addEventListener("loadingdone", () => {
-        for (const font of fonts) {
-          font?.pairs.clear();
-          font?.triples.clear();
-          font?.inks.clear();
-        }
-      });
+      document.fonts.addEventListener("loadingdone", () => fontCaches.clear());
     }
     const id = fonts.length;
-    fonts.push({ name, pairs: new Map(), triples: new Map(), inks: new Map() });
+    fonts.push(name);
     fontIds.set(name, id);
     return id;
+  }
+  function fontCache(id) {
+    return remember(fontCaches, id, () => ({
+      name: fonts[id], pairs: new Map(), triples: new Map(), inks: new Map(),
+    }), 32);
   }
   const get = nodes.get;
   const imports = {
@@ -444,10 +461,8 @@ function browserDom(memory, wake) {
       const node = get(id);
       if (!node) return;
       const ids = nodeMotions.get(node);
-      if (ids) for (const motion of ids) {
-        animation(motion)?.cancel();
-        releaseMotion(motion);
-      }
+      // A pending wake may still hold the cancelled handle until it calls release.
+      if (ids) for (const motion of ids) animation(motion)?.cancel();
       node.remove();
       nodes.drop(id);
     },
@@ -525,10 +540,10 @@ function browserDom(memory, wake) {
     },
     dom_font: id => fontId(get(id)),
     dom_features: () => features ??= +CSS.supports("height: 1lh") | (+CSS.supports("width: round(up, 1.5px, 1px)") << 1),
-    dom_joins: (f, ap, al, bp, bl) => joins(ruler ??= canvas(), fonts[f], read(ap, al), read(bp, bl)),
-    dom_swaps: (f, lp, ll, mp, ml, rp, rl) => swaps(pixels ??= canvas({ willReadFrequently: true }), fonts[f], read(lp, ll), read(mp, ml), read(rp, rl)),
+    dom_joins: (f, ap, al, bp, bl) => joins(ruler ??= canvas(), fontCache(f), read(ap, al), read(bp, bl)),
+    dom_swaps: (f, lp, ll, mp, ml, rp, rl) => swaps(pixels ??= canvas({ willReadFrequently: true }), fontCache(f), read(lp, ll), read(mp, ml), read(rp, rl)),
     dom_ink(f, gp, gl, op, ol) {
-      const metrics = ink(ruler ??= canvas(), fonts[f], read(gp, gl));
+      const metrics = ink(ruler ??= canvas(), fontCache(f), read(gp, gl));
       if (!metrics) return false;
       view(8, op, ol).set(metrics);
       return true;
