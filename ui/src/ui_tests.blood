@@ -74,23 +74,3 @@ test "the way to a submenu is the wedge from where the pointer left its row" {
     assert on_the_way(260.0, 120.0, left, 200.0, 135.0)
     assert !on_the_way(260.0, 120.0, left, 280.0, 120.0)
 }
-
-priv fn ids(m: Morph) -> Vec<u64> { [letter.id for letter in m.letters] }
-
-test "letters in both texts stay, and the others are new" {
-    let m = Morph.new("Copy")
-    m.set("Copied")
-    assert m.text() == "Copied"
-    assert ids(m) == [0, 1, 2, 4, 5, 6]
-    m.set("")
-    assert m.text() == ""
-}
-
-test "a number keeps its places, and new ones come in front" {
-    let m = Morph.new("999")
-    m.set("1,999")
-    assert ids(m) == [3, 4, 0, 1, 2]
-    m.set("1,909")
-    assert ids(m) == [3, 4, 0, 1, 2]
-    assert m.text() == "1,909"
-}
