@@ -35,6 +35,7 @@ Plain HTML and CSS do as much as they can, so pages work without scripts: menus 
 
 ## Rules
 
+- A page only downloads and runs what it uses. A new part must add nothing to pages without it, apart from a few hundred bytes to load it, and an idle page does no work for it. Scripts, WebAssembly, fonts and large styles load when the part first appears. Check it in the browser's network log on a page without the part.
 - Surfaces are square and see-through with a 1px border. Controls follow OpenCode: 6px corners and a slight bevel.
 - The files in `src/css` are joined into one, so no `@import`.
 - A page must stay readable with scripts off.
