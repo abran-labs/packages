@@ -1,7 +1,7 @@
 /// The shared look of the AbranLabs websites, for `blood-web`.
 Package {
     name: "abran.ui"
-    version: "0.0.5"
+    version: "0.0.6"
     src: "src"
     caps: []
     deps: [
