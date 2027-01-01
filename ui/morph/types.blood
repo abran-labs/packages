@@ -169,6 +169,8 @@ pub struct Ids {
     pub counters: Map<str, u64>
     /// The plugin that is cutting now.
     pub plugin: str = ""
+    /// Actual plugin cuts in this value, by plugin index; reused segments don't update these.
+    pub latest: Vec<(u64, str)> = []
 }
 
 @derive(Copy, Eq, Show)

@@ -103,7 +103,7 @@ pub fn diff(old: [Segment], value: str, plugins: [Plugin], cursor: Option<u64>, 
                     cursor: caret,
                     decimal: decimal.clone(),
                 }
-                segment_plugin(plugins[p], ctx, mut ids, mut result.segments)
+                segment_plugin(plugins[p], p, ctx, mut ids, mut result.segments)
             }
             .Morph(o) => {
                 let cut = cuts.take(n) ?? .None
@@ -113,7 +113,7 @@ pub fn diff(old: [Segment], value: str, plugins: [Plugin], cursor: Option<u64>, 
             }
             .Fresh(_) => {
                 if claims[n] is .Some(p) {
-                    segment_plugin(plugins[p], SegmentCtx { word: move text, decimal: decimal.clone() }, mut ids, mut result.segments)
+                    segment_plugin(plugins[p], p, SegmentCtx { word: move text, decimal: decimal.clone() }, mut ids, mut result.segments)
                 } else if letters {
                     let i: u64 = 0
                     let pieces = Text.cut(text, false)
