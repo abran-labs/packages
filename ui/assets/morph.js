@@ -18,19 +18,18 @@ function remember(cache, key, make, limit = 256) {
 }
 
 function table() {
-  const values = [undefined], free = [];
+  // A completed WAAPI callback can outlive the node and animation it refers to.
+  // Reusing its number would let it remove or release an unrelated live object.
+  const values = new Map();
+  let next = 0;
   return {
-    get: id => values[id],
+    get: id => values.get(id >>> 0),
     add(value) {
-      const id = free.pop() ?? values.length;
-      values[id] = value;
-      return id;
+      do { next = (next + 1) >>> 0; } while (next === 0 || values.has(next));
+      values.set(next, value);
+      return next;
     },
-    drop(id) {
-      if (values[id] === undefined) return;
-      values[id] = undefined;
-      free.push(id);
-    },
+    drop: id => values.delete(id >>> 0),
   };
 }
 
@@ -796,6 +795,7 @@ function installMorph(wasmUrl, css) {
           const id = dom.nodes.add(root);
           active.set(el, { id, root, options, text });
           wasm.morph_open(handle, id, ...write(options, text));
+          changed = true;
         } else {
           if (options !== state.options) {
             wasm.morph_configure(handle, state.id, ...write(options).slice(0, 2));
