@@ -10,7 +10,6 @@ pub struct EngineUpdate {
 pub struct EngineUnit {
     pub root: u32
     pub options: Options
-    pub ids: Ids
     pub boxes: Vec<BoxNode> = []
     pub sr: u32 = 0
     pub rest: u32 = 0
@@ -43,6 +42,7 @@ priv struct Engine {
     pub queue: Vec<u32> = []
     pub token: u32 = 0
     pub dice: Dice
+    pub ids: Ids
 }
 
 priv enum EngineCommand {
@@ -62,7 +62,7 @@ priv struct EngineMailbox {
 
 @export("morph_start")
 pub fn morph_start(seed: u32) -> u64 {
-    std.hot.box_new(EngineMailbox { engine: .Some(Engine { dice: Dice { seed } }) })
+    std.hot.box_new(EngineMailbox { engine: .Some(Engine { dice: Dice { seed }, ids: Ids.new() }) })
 }
 
 priv fn engine_submit(h: u64, move command: EngineCommand) needs { Dom } {
@@ -80,8 +80,8 @@ priv fn engine_submit(h: u64, move command: EngineCommand) needs { Dom } {
         } ?? []
         if commands.is_empty() { return }
         if std.mem.replace(mut active, .None) is .Some(e) {
-            for command in commands {
-                engine_command(mut e, command)
+            for next in commands {
+                engine_command(mut e, next)
             }
             active = .Some(move e)
         }
@@ -137,7 +137,7 @@ priv fn engine_command(mut e: Engine, cmd: EngineCommand) needs { Dom } {
             let plugins = options.plugins()
             options.resolve(plugins)
             let ink = engine_ink(plugins)
-            e.units.push(EngineUnit { root, options: move options, ids: Ids.new(), ink })
+            e.units.push(EngineUnit { root, options: move options, ink })
             engine_queue(mut e, e.units.len() - 1, EngineUpdate { value: value.clone() })
         }
         .Configure(root, source) => {
@@ -149,7 +149,7 @@ priv fn engine_command(mut e: Engine, cmd: EngineCommand) needs { Dom } {
                 let plugins = options.plugins()
                 options.resolve(plugins)
                 let ink = engine_ink(plugins)
-                e.units[i] = EngineUnit { root, options: move options, ids: Ids.new(), ink }
+                e.units[i] = EngineUnit { root, options: move options, ink }
                 engine_queue(mut e, i, move old)
             } else {
                 options.resolve(options.plugins())
@@ -203,7 +203,7 @@ priv fn engine_flush(mut e: Engine) needs { Dom } {
             for k in 0..live.len() {
                 if !live[k].2 { continue }
                 let i = live[k].0
-                live[k].2 = e.units[i].step(live[k].1, mut e.token, mut e.dice)
+                live[k].2 = e.units[i].step(live[k].1, mut e.ids, mut e.token, mut e.dice)
                 active = active || live[k].2
             }
         }

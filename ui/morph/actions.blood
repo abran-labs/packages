@@ -40,6 +40,7 @@ pub fn action_play(node: u32, play: Play, carry_pose: bool, delta: Point, easing
     }
 }
 
+@derive(Copy)
 pub struct ActionGroup {
     pub id: u32
     pub jobs: u32 = 0
@@ -66,6 +67,14 @@ pub struct ActionBeats {
     pub node: u32
     pub carry_pose: bool
     pub delta: Point
+}
+
+@derive(Copy)
+pub struct ActionApply {
+    pub moving: bool = false
+    pub leave: bool = false
+    pub carry_box: bool = false
+    pub shift: bool = false
 }
 
 pub enum ActionWake {
@@ -146,13 +155,13 @@ priv fn action_text(mut u: EngineUnit, node: u32, text: str) needs { Dom } {
     if node == u.root { box_text(node, text) }
 }
 
-pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, motion: Motion, moving: bool, leave: bool, carry_box: bool, shift: bool) needs { Dom } {
+pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, motion: Motion, flags: ActionApply) needs { Dom } {
     let group = action_id(mut id)
-    let mark = motion.wait == .Acts && moving
+    let mark = motion.wait == .Acts && flags.moving
     u.groups.push(ActionGroup {
         id: group,
         moving: if mark { b.node } else { 0 },
-        leave: if leave && motion.wait == .Acts { b.node } else { 0 },
+        leave: if flags.leave && motion.wait == .Acts { b.node } else { 0 },
         wait: motion.wait == .Acts,
     })
     let prev: u32 = 0
@@ -160,8 +169,8 @@ pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, mo
         match act {
             .Play(play) => {
                 let node = action_target(u.root, b, play.target)
-                let pose = node != b.node || carry_box
-                let delta = if shift && node == b.node { ctx.delta } else { Point {} }
+                let pose = node != b.node || flags.carry_box
+                let delta = if flags.shift && node == b.node { ctx.delta } else { Point {} }
                 let a = action_play(node, play, pose, delta)
                 if a != 0 {
                     let remove = if play.removes { b.node } else { 0 }
@@ -184,18 +193,15 @@ pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, mo
             .Beats(target, beats) => {
                 let node = action_target(u.root, b, target)
                 action_beat(mut u, mut id, group, ActionBeats {
-                    beats: beats.clone(), node, carry_pose: node != b.node || carry_box,
-                    delta: if shift && node == b.node { ctx.delta } else { Point {} },
+                    beats: beats.clone(), node, carry_pose: node != b.node || flags.carry_box,
+                    delta: if flags.shift && node == b.node { ctx.delta } else { Point {} },
                 })
             }
             .Texts(target, texts) => {
                 let node = action_target(u.root, b, target)
                 for (at, text) in texts {
-                    if at <= 0.0 { action_text(mut u, node, text) }
-                    else {
-                        let token = u.job(mut id, group, .Text(node, text.clone()))
-                        Dom.after(at, token)
-                    }
+                    let token = u.job(mut id, group, .Text(node, text.clone()))
+                    Dom.after(at, token)
                 }
             }
             .Scramble { target, text, glyphs, rate, from, until, then } => {
@@ -217,14 +223,14 @@ pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, mo
             }
         }
     }
-    if leave && motion.wait == .Own {
+    if flags.leave && motion.wait == .Own {
         let token = u.job(mut id, 0, .OwnLeave(b.node))
         u.unwaited.push((b.node, token))
     }
     let at = u.groups.len() - 1
     if u.groups[at].jobs == 0 {
         let _ = u.groups.try_remove(at)
-        if leave && motion.wait == .Acts {
+        if flags.leave && motion.wait == .Acts {
             // An empty animation array still settles asynchronously.
             let token = u.job(mut id, 0, .OwnLeave(b.node))
             Dom.after(0.0, token)
@@ -279,16 +285,19 @@ pub fn EngineUnit.abort_actions(mut u: EngineUnit, all: bool) needs { Dom } {
     let i: u64 = 0
     while i < u.jobs.len() {
         let job = u.jobs[i]
+        let token = job.token
+        let group = job.group
         let remove = all
         match job.wake {
-            .Play { animation, ghost, hurry, .. } => {
-                if ghost != 0 { Dom.remove(ghost) }
+            .Play { animation, remove: node, ghost, hurry } => {
                 if ghost != 0 || all {
                     Dom.cancel(animation)
                     Dom.release(animation)
+                    if ghost != 0 { Dom.remove(ghost) }
                     remove = true
                 } else if hurry > 0.0 {
                     Dom.rate(animation, hurry)
+                    u.jobs[i].wake = .Play { animation, remove: node, ghost, hurry: 0.0 }
                 }
             }
             .Beats(_, a) => {
@@ -300,8 +309,7 @@ pub fn EngineUnit.abort_actions(mut u: EngineUnit, all: bool) needs { Dom } {
             _ => {}
         }
         if remove {
-            Dom.forget(job.token)
-            let group = job.group
+            Dom.forget(token)
             let _ = u.jobs.try_remove(i)
             if !all { action_done(mut u, group) }
         } else { i += 1 }
@@ -314,9 +322,10 @@ pub fn EngineUnit.action_wake(mut u: EngineUnit, mut id: u32, mut dice: Dice, mo
     match move job.wake {
         .OwnLeave(node) => { u.leave(node) }
         .Play { animation, remove, ghost, .. } => {
-            if remove != 0 && !Dom.current(animation).is_nan() { u.leave(remove, true) }
-            if ghost != 0 { Dom.remove(ghost) }
+            let removes = remove != 0 && !Dom.current(animation).is_nan()
             Dom.release(animation)
+            if removes { u.leave(remove, true) }
+            if ghost != 0 { Dom.remove(ghost) }
         }
         .Text(node, s) => { action_text(mut u, node, s) }
         .Beats(steps, a) => {
@@ -358,9 +367,7 @@ priv fn action_random(text: str, glyphs: str, mut dice: Dice) -> str {
     let at: u64 = 0
     while at < text.len() {
         let d = std.text.decode_char(text, at)
-        let c: u32 = d.c
-        if c == 32 || (c >= 9 && c <= 13) || c == 160 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
-            c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff {
+        if (d.c != 0x85 && std.text.is_whitespace(d.c)) || d.c == 0xfeff {
             out.push(text[at..at + d.len])
         } else {
             let (start, end) = bag[(dice.roll() * bag.len().to_f64()).to_u64()]

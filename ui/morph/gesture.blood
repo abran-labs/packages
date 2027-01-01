@@ -59,7 +59,7 @@ priv fn gesture_rects(mut runs: Vec<GestureRun>) needs { Dom } {
 }
 
 pub fn gesture_read(u: EngineUnit, plugins: [Plugin], mut w: RenderWork) needs { Dom } {
-    w.children = box_nodes(u.boxes, false, true)
+    w.children = box_nodes(u.boxes, true)
     let settled: Vec<u32> = []
     let movers: Vec<u32> = []
     for n in w.children {
@@ -177,22 +177,22 @@ priv fn gesture_hook(h: Hooks, side: GestureSide) -> Option<fn(Plugin, Ctx, mut 
     }
 }
 
-priv fn gesture_plugin_ctx(mut w: RenderWork, index: u64, ctx: Ctx) -> Ctx {
-    let ctx = ctx.clone()
+priv fn gesture_plugin_ctx(mut w: RenderWork, index: u64, base: Ctx) -> Ctx {
+    let ctx = base.clone()
     ctx.first = !w.first[index]
     w.first[index] = true
     ctx.latest = if w.latest[index] == "" { ctx.kind.clone() } else { w.latest[index].clone() }
     ctx
 }
 
-priv fn gesture_decorate(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice: Dice, mut w: RenderWork, b: BoxNode, ctx: Ctx, side: GestureSide, carry_box: bool, shift: bool) needs { Dom } {
+priv fn gesture_decorate(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice: Dice, mut w: RenderWork, b: BoxNode, ctx: Ctx, side: GestureSide, flags: ActionApply) needs { Dom } {
     for i in 0..plugins.len() {
         for key in [ctx.kind.clone(), "*"] {
             if box_hooks(plugins[i].decorate, key) is .Some(j) {
                 if gesture_hook(plugins[i].decorate[j].1, side) is .Some(hook) {
                     let c = gesture_plugin_ctx(mut w, i, ctx)
                     let motion = hook(plugins[i], c, mut dice)
-                    u.apply(mut id, b, c, motion, false, false, carry_box, shift)
+                    u.apply(mut id, b, c, motion, flags)
                 }
             }
         }
@@ -201,8 +201,7 @@ priv fn gesture_decorate(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut 
 
 priv fn gesture_move(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice: Dice, mut w: RenderWork, b: BoxNode, ctx: Ctx, side: GestureSide, carry_box: bool) needs { Dom } {
     let own = box_owner(plugins, ctx.kind)
-    let moved = false
-    for i in 0..plugins.len() {
+    let moved = for i in 0..plugins.len() {
         let found = Option<fn(Plugin, Ctx, mut Dice) -> Motion>.None
         if box_hooks(plugins[i].animate, ctx.kind) is .Some(j) {
             found = gesture_hook(plugins[i].animate[j].1, side)
@@ -215,17 +214,16 @@ priv fn gesture_move(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice
         if found is .Some(hook) {
             let c = gesture_plugin_ctx(mut w, i, ctx)
             let motion = hook(plugins[i], c, mut dice)
-            u.apply(mut id, b, c, motion, true, side == .Exit, carry_box, true)
-            moved = true
-            break
+            u.apply(mut id, b, c, motion, ActionApply { moving: true, leave: side == .Exit, carry_box, shift: true })
+            break true
         }
-    }
+    } else { false }
     if !moved {
         match side {
             .Enter => { Dom.cancel_all(b.node) }
             .Persist => {
                 let motion = slide(ctx.delta, ctx.from ?? Pose {}, false, u.options.duration, u.options.ease)
-                u.apply(mut id, b, ctx, motion, true, false, false, true)
+                u.apply(mut id, b, ctx, motion, ActionApply { moving: true, shift: true })
             }
             .Exit => {
                 if b.lingering { u.leave(b.node) }
@@ -237,7 +235,7 @@ priv fn gesture_move(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice
             }
         }
     }
-    gesture_decorate(mut u, plugins, mut id, mut dice, mut w, b, ctx, side, carry_box, true)
+    gesture_decorate(mut u, plugins, mut id, mut dice, mut w, b, ctx, side, ActionApply { carry_box, shift: true })
 }
 
 priv fn gesture_run(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice: Dice, mut w: RenderWork, run: GestureRun, side: GestureSide) needs { Dom } {
@@ -262,9 +260,9 @@ priv fn gesture_run(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice:
             let b = u.boxes[k].clone()
             let ctx = gesture_context(u, w, b, side, Point {}, i, if side == .Exit { 0 } else { count }, if side == .Exit { count } else { 0 }, true)
             if i < motion.len() {
-                u.apply(mut id, b, ctx, motion[i], false, side == .Exit, side != .Exit || b.lingering, false)
+                u.apply(mut id, b, ctx, motion[i], ActionApply { leave: side == .Exit, carry_box: side != .Exit || b.lingering })
             }
-            gesture_decorate(mut u, plugins, mut id, mut dice, mut w, b, ctx, side, side != .Exit || b.lingering, false)
+            gesture_decorate(mut u, plugins, mut id, mut dice, mut w, b, ctx, side, ActionApply { carry_box: side != .Exit || b.lingering })
         }
     }
 }
