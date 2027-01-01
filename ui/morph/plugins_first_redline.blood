@@ -1,0 +1,175 @@
+namespace abran.ui.morph
+
+priv fn redline(args: [str]) -> Plugin {
+    Plugin {
+        name: "redline", linger: first_number(args, 0, 1.5),
+        words: [first_word(args, 1, "#ff6b6b"), first_word(args, 2, "#6bdc8b")],
+        runs: .Some(0), run_enter: .None, run_exit: .None, whole: .Some(redline_whole),
+        claim: .Some(first_yes), touches: .None, token: .None, segment: .Some(redline_segment), splits: false,
+        animate: [("text", Hooks { enter: .Some(redline_enter), exit: .Some(redline_exit) })],
+        ..classic()
+    }
+}
+
+priv fn redline_segment(p: Plugin, c: SegmentCtx, mut ids: Ids) -> Vec<Segment> {
+    [Segment { id: ids.mint(.Some(c.word.clone())), string: c.word.clone() }]
+}
+
+/// On a tied LCS skip the old line first, as Torph does, not the new one.
+priv fn redline_common(old: [str], next: [str]) -> Vec<(u64, u64)> {
+    let width = next.len() + 1
+    let table = Vec.filled<u64>((old.len() + 1) * width, 0)
+    let i = old.len()
+    while i > 0 {
+        i -= 1
+        let j = next.len()
+        while j > 0 {
+            j -= 1
+            table[i * width + j] = if old[i] == next[j] {
+                table[(i + 1) * width + j + 1] + 1
+            } else {
+                std.num.max(table[(i + 1) * width + j], table[i * width + j + 1])
+            }
+        }
+    }
+    let pairs: Vec<(u64, u64)> = []
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < old.len() && j < next.len() {
+        if old[i] == next[j] {
+            pairs.push((i, j))
+            i += 1
+            j += 1
+        } else if table[(i + 1) * width + j] >= table[i * width + j + 1] {
+            i += 1
+        } else { j += 1 }
+    }
+    pairs
+}
+
+priv fn redline_pieces(line: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let start: u64 = 0
+    for at in 0..line.len() {
+        if line.byte(at) == 32 {
+            if at > start { out.push(line[start..at].clone()) }
+            out.push(" ")
+            start = at + 1
+        }
+    }
+    if start < line.len() { out.push(line[start..line.len()].clone()) }
+    out
+}
+
+priv fn redline_whole(p: Plugin, value: str, previous: [Segment], mut ids: Ids) -> Option<Vec<Segment>> {
+    if !value.contains("\n") {
+        let multiline = for segment in previous {
+            if segment.string == "\n" { break true }
+        } else { false }
+        if !multiline { return .None }
+    }
+    let old: Vec<str> = []
+    let old_pieces: Vec<(u64, u64)> = []
+    let line = ""
+    let start: u64 = 0
+    for i in 0..previous.len() {
+        if previous[i].string == "\n" {
+            old.push(move line)
+            old_pieces.push((start, i))
+            line = ""
+            start = i + 1
+        } else { line.push(previous[i].string) }
+    }
+    old.push(move line)
+    old_pieces.push((start, previous.len()))
+    let next = value.replace(" ", " ").split("\n")
+    let pairs = redline_common(old, next)
+    let partners = Vec.filled<Option<u64>>(next.len(), .None)
+    let o0: u64 = 0
+    let n0: u64 = 0
+    for k in 0..=pairs.len() {
+        let (o, n) = if k < pairs.len() { pairs[k] } else { (old.len(), next.len()) }
+        for i in 0..std.num.min(o - o0, n - n0) { partners[n0 + i] = .Some(o0 + i) }
+        if k < pairs.len() { partners[n] = .Some(o) }
+        o0 = o + 1
+        n0 = n + 1
+    }
+    let out: Vec<Segment> = []
+    let lines = value.split("\n")
+    for n in 0..lines.len() {
+        let (start, end) = if partners[n] is .Some(o) { old_pieces[o] } else { (previous.len(), previous.len()) }
+        let start = start
+        for piece in redline_pieces(lines[n]) {
+            let at = start
+            while at < end && previous[at].string != piece { at += 1 }
+            let id = if at < end {
+                start = at + 1
+                previous[at].id.clone()
+            } else { ids.mint() }
+            out.push(Segment { id, string: piece.clone() })
+        }
+        if n + 1 < lines.len() {
+            let id = if end < previous.len() && !previous[end].id.is_empty() { previous[end].id.clone() } else { ids.mint() }
+            out.push(Segment { id, string: "\n" })
+        }
+    }
+    .Some(move out)
+}
+
+priv fn redline_blank(text: str) -> bool {
+    for char in text.chars() {
+        if !first_js_space(char) { return false }
+    }
+    true
+}
+
+priv fn redline_rule(color: str, at: str, size: str) -> Vec<(str, Css)> {
+    [
+        first_text("backgroundImage", "linear-gradient($color, $color)"),
+        first_text("backgroundRepeat", "no-repeat"),
+        first_text("backgroundPosition", "0 $at"),
+        first_text("backgroundSize", size),
+    ]
+}
+
+priv fn redline_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    if redline_blank(c.text) { return Motion {} }
+    let color = p.words[1]
+    let start = redline_rule(color, "100%", "0% 0.08em")
+    start.push(first_text("color", color))
+    start.push(first_opacity(0.0))
+    let marked = redline_rule(color, "100%", "100% 0.08em")
+    marked.push(first_text("color", color))
+    let blend = marked.clone()
+    marked.push(first_opacity(1.0))
+    Motion { acts: [.Play(Play {
+        frames: [
+            first_frame(move start),
+            Frame { props: marked, offset: .Some(0.2) },
+            Frame { props: blend, offset: .Some(0.7) },
+            first_frame(redline_rule(color, "100%", "100% 0em")),
+        ],
+        duration: c.duration * (p.linger + 1.0), fill: .Backwards,
+    })] }
+}
+
+priv fn redline_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    if redline_blank(c.text) { return Motion {} }
+    let total = c.duration * (p.linger + 0.4)
+    let color = p.words[0]
+    let marked = redline_rule(color, "55%", "100% 0.08em")
+    marked.push(first_text("color", color))
+    let hold = marked.clone()
+    hold.push(first_opacity(1.0))
+    let end = marked.clone()
+    end.push(first_opacity(0.0))
+    Motion { acts: [.Play(Play {
+        frames: [
+            first_frame(redline_rule(color, "55%", "0% 0.08em")),
+            Frame { props: marked, offset: .Some(c.duration * 0.4 / total) },
+            Frame { props: hold, offset: .Some(c.duration * p.linger / total) },
+            first_frame(move end),
+        ],
+        duration: total, fill: .Both,
+    })] }
+}

@@ -1,0 +1,395 @@
+namespace abran.ui.morph
+
+priv fn first_test_ctx(preset: str, change: str) -> Ctx {
+    let c = match preset {
+        "dwell" => Ctx {
+            delta: Point { x: 12.5, y: -4.25 }, from: .Some(Pose { tx: -2.25, ty: 1.75, opacity: 0.44 }),
+            duration: 360.0, index: 3, arriving: 8, leaving: 6, line_height: 19.5, clear: 23.0, line: 2,
+            was: .Some("B"), text: "D", old_value: "Stock $$9,002.50 → 400", new_value: "Stock $$8,910.00 → 444",
+        },
+        "up" => Ctx {
+            delta: Point { x: 3.0, y: 11.0 }, duration: 390.0, index: 5, arriving: 13, leaving: 3,
+            line_height: 17.0, clear: 20.0, line: 4, was: .Some("d"), text: "B",
+            old_value: "−$$-9.25 and 20", new_value: "USD 20,010.1 and 900",
+        },
+        _ => Ctx { duration: 240.0, arriving: 1, leaving: 1, line_height: 14.0, clear: 20.0, text: "O", new_value: "One" },
+    }
+    c.ease = "ease-in-out"
+    match change {
+        "unchanged" => { c.was = .Some("O"); c.text = "O" },
+        "rotate" => { c.was = .Some("H"); c.text = "W" },
+        "wrap" => { c.was = .Some("D"); c.text = "B" },
+        "atStart" => { c.was = .Some("A"); c.text = "B" },
+        "near" => { c.was = .Some("A"); c.text = "D" },
+        "spaces" => { c.text = "  \u{feff}" },
+        "needsUpper" => { c.was = .Some("Z"); c.text = "ß" },
+        "missing" => { c.was = .None; c.text = "🪶" },
+        "wheelUp" => { c.kind = "wheel-up"; c.latest = "wheel-up"; c.text = "2"; c.was = .Some("8") },
+        "wheelDown" => { c.kind = "wheel-down"; c.latest = "wheel-down"; c.text = "8"; c.was = .Some("2") },
+        "wheelSame" => { c.kind = "wheel-up"; c.latest = "wheel-down"; c.text = "5"; c.was = .Some("5") },
+        _ => {},
+    }
+    c
+}
+
+priv fn first_test_target(target: Target) -> str {
+    match target { .Box => "box", .Mover => "mover", .Root => "root" }
+}
+
+priv fn first_test_add(mut out: Vec<Css>, text: str) {
+    out.push(Css { text: text.clone() })
+}
+
+priv fn first_test_num(mut out: Vec<Css>, value: f64) {
+    out.push(Css { text: "@", args: [value] })
+}
+
+priv fn first_test_event(mut out: Vec<Css>, name: str, phase: str, at: f64) {
+    first_test_add(mut out, name)
+    first_test_add(mut out, phase)
+    first_test_num(mut out, at)
+}
+
+priv fn first_test_text(mut out: Vec<Css>, target: Target, value: str, phase: str, at: f64) {
+    first_test_event(mut out, "text", phase, at)
+    first_test_add(mut out, first_test_target(target))
+    first_test_add(mut out, value)
+}
+
+priv fn first_test_play(mut out: Vec<Css>, p: Play, phase: str, at: f64) {
+    first_test_event(mut out, "play", phase, at)
+    first_test_add(mut out, if p.carry { "carry" } else { "bare" })
+    first_test_add(mut out, first_test_target(p.target))
+    first_test_num(mut out, p.duration)
+    first_test_num(mut out, p.delay)
+    first_test_add(mut out, p.easing)
+    first_test_add(mut out, match p.fill { .None => "none", .Backwards => "backwards", .Forwards => "forwards", .Both => "both" })
+    first_test_add(mut out, if p.add { "add" } else { "replace" })
+    first_test_add(mut out, "${p.frames.len()}")
+    for frame in p.frames {
+        if frame.offset is .Some(offset) { first_test_num(mut out, offset) }
+        else { first_test_add(mut out, "") }
+        first_test_add(mut out, frame.easing)
+        first_test_add(mut out, "${frame.props.len()}")
+        for (name, css) in frame.props {
+            first_test_add(mut out, name)
+            out.push(css.clone())
+        }
+    }
+}
+
+priv fn first_test_traces(motion: Motion, abort: f64) -> Vec<Css> {
+    let now: Vec<Css> = []
+    let later: Vec<Css> = []
+    first_test_add(mut now, if motion.wait == .Own { "own" } else { "acts" })
+    for act in motion.acts {
+        match act {
+            .Play(p) => { first_test_play(mut now, p, "sync", 0.0) },
+            .Cancel(target) => {
+                first_test_event(mut now, "read-animations", "sync", 0.0)
+                first_test_add(mut now, first_test_target(target))
+            },
+            .Text(target, value) => { first_test_text(mut now, target, value, "sync", 0.0) },
+            .Style(target, prop, css) => {
+                first_test_event(mut now, "style", "sync", 0.0)
+                first_test_add(mut now, first_test_target(target))
+                first_test_add(mut now, match prop {
+                    "clip-path" => "clipPath", "backface-visibility" => "backfaceVisibility", _ => prop.clone(),
+                })
+                now.push(css.clone())
+            },
+            .Texts(target, steps) => {
+                for (when, value) in steps {
+                    first_test_event(mut now, "timer", "sync", 0.0)
+                    first_test_num(mut now, when)
+                    if when < abort { first_test_text(mut later, target, value, "later", when) }
+                }
+            },
+            .Beats(target, beats) => {
+                let at: f64 = 0.0
+                let async = false
+                for beat in beats {
+                    if beat.deferred { async = true }
+                    if async && abort <= at { break }
+                    if async {
+                        if beat.text is .Some(value) { first_test_text(mut later, target, value, "later", at) }
+                        if beat.play is .Some(p) { first_test_play(mut later, p, "later", at) }
+                    } else {
+                        if beat.text is .Some(value) { first_test_text(mut now, target, value, "sync", at) }
+                        if beat.play is .Some(p) { first_test_play(mut now, p, "sync", at) }
+                    }
+                    if beat.play is .Some(p) { at += p.duration + p.delay }
+                    async = true
+                    if at < abort {
+                        if beat.then is .Some(value) { first_test_text(mut later, target, value, "later", at) }
+                    }
+                    if beat.cancel {
+                        first_test_event(mut later, "cancel", "later", std.num.min(at, abort))
+                        first_test_add(mut later, first_test_target(target))
+                    }
+                }
+            },
+            .Hurry(rate) => {
+                if std.f64.is_finite(abort) {
+                    first_test_event(mut later, "hurry", "later", abort)
+                    first_test_num(mut later, rate)
+                }
+            },
+            _ => { assert false },
+        }
+    }
+    for cell in later { now.push(cell.clone()) }
+    now
+}
+
+priv fn first_test_numeric_end(value: str, start: u64) -> u64 {
+    let at = start
+    if at < value.len() && (value.byte(at) == 45 || value.byte(at) == 43) { at += 1 }
+    while at < value.len() && (first_digit(value.byte(at)) || value.byte(at) == 46) { at += 1 }
+    if at < value.len() && (value.byte(at) == 101 || value.byte(at) == 69) {
+        let exp = at + 1
+        if exp < value.len() && (value.byte(exp) == 45 || value.byte(exp) == 43) { exp += 1 }
+        if exp < value.len() && first_digit(value.byte(exp)) {
+            while exp < value.len() && first_digit(value.byte(exp)) { exp += 1 }
+            at = exp
+        }
+    }
+    at
+}
+
+priv fn first_test_css(css: Css, want: str) -> bool {
+    if css.args.is_empty() { return css.text == want }
+    let parts = css.text.split("@")
+    if parts.len() != css.args.len() + 1 { return false }
+    let at: u64 = 0
+    for i in 0..parts.len() {
+        if !want[at..want.len()].starts_with(parts[i]) { return false }
+        at += parts[i].len()
+        if i < css.args.len() {
+            let end = first_test_numeric_end(want, at)
+            let n = std.num.parse_f64(want[at..end]) ?? std.f64.NAN
+            if !(std.f64.abs(n - css.args[i]) <= 0.000000001) { return false }
+            at = end
+        }
+    }
+    at == want.len()
+}
+
+priv fn assert_first_trace(label: str, name: str, hook: str, args: [str], c: Ctx, abort: Option<f64>, reference: str) {
+    let .Some(p) = first_plugin(name, args) else { assert false; return }
+    let hooks = if c.kind == "text" { p.animate[0].1 } else { p.kinds[p.kinds.len() - 1].1 }
+    let call = match hook { "enter" => hooks.enter, "persist" => hooks.persist, _ => hooks.exit }
+    let .Some(call) = call else { assert false; return }
+    let dice = Dice { seed: 0x10203040 }
+    let motion = call(p, c, mut dice)
+    if name == "lookalike" && hook == "enter" {
+        if motion.acts[1] is .Play(fade) { assert !fade.waited } else { assert false }
+    }
+    let got = first_test_traces(motion, abort ?? std.f64.INFINITY)
+    let wants = reference.split("␟")
+    if got.len() != wants.len() { dbg((label.clone(), got.len(), wants.len())) }
+    assert got.len() == wants.len()
+    for i in 0..wants.len() {
+        let ok = first_test_css(got[i], wants[i])
+        if !ok { dbg((label.clone(), i, got[i].clone(), wants[i].clone())) }
+        assert ok
+    }
+}
+
+test "plugins-first: Unicode fold, affinities, and inherited tokens" {
+    let .Some(p) = first_plugin("caseless", []) else { assert false; return }
+    let .Some(fold) = p.fold else { assert false; return }
+    let .Some(affinity) = p.affinity else { assert false; return }
+    assert fold("Σ ΟΣ ΟΣΑ İ ᾼ İΣ AͅΣ A‍Σ 𐐀Σ سΣ") == "σ ος οσα i̇ ᾳ i̇ς aͅς a‍ς 𐐨ς سσ"
+    assert affinity("ÉA", "éa") == .Some(1.0)
+    assert affinity("one", "two") == .None
+    // The classic stub owns numeric affinity and tokens until integration.
+    if classic().affinity.is_some() { assert affinity("$$99%", "$$01%") == .Some(1.0) }
+    for name in ["blur", "caseless", "countup", "dissolve", "glitch", "inflate", "mask", "neon"] {
+        let .Some(p) = first_plugin(name, []) else { assert false; return }
+        if classic().token.is_some() {
+            let .Some(token) = p.token else { assert false; return }
+            assert token("j") == "#"
+        }
+    }
+    for name in ["flap", "lookalike", "odometer", "redline", "reveal"] {
+        let .Some(p) = first_plugin(name, []) else { assert false; return }
+        assert p.token.is_none()
+    }
+}
+
+priv fn first_test_previous(word: str) -> Vec<Segment> {
+    let out: Vec<Segment> = []
+    let at: u64 = 0
+    while at < word.len() {
+        let end = first_char_after(word, at)
+        out.push(Segment { id: "o${out.len()}", string: word[at..end].clone() })
+        at = end
+    }
+    out
+}
+
+priv fn first_test_cut(name: str, args: [str], from: str, to: str, kept: [str], kinds: [str]) {
+    let .Some(p) = first_plugin(name, args) else { assert false; return }
+    let .Some(cut) = p.segment else { assert false; return }
+    let ids = Ids.new()
+    ids.plugin = name.clone()
+    let expected_ids = Ids.new()
+    expected_ids.plugin = name.clone()
+    let old = first_test_previous(from)
+    let got = cut(p, SegmentCtx { word: to.clone(), previous: .Some(move old) }, mut ids)
+    let chars = first_test_previous(to)
+    assert got.len() == chars.len()
+    assert got.len() == kept.len()
+    for i in 0..got.len() {
+        assert got[i].string == chars[i].string
+        let id = if kept[i] == "+" { expected_ids.mint() } else { kept[i].clone() }
+        assert got[i].id == id
+        assert got[i].kind == if kinds.len() == 0 { "" } else { kinds[i] }
+    }
+}
+
+test "plugins-first: positional Unicode scalars and odometer digit alignment" {
+    for name in ["flap", "lookalike", "reveal"] {
+        first_test_cut(name, [], "☀️1%", "😽é42", ["o0", "o1", "o2", "o3", "+"], [])
+        let .Some(p) = first_plugin(name, []) else { assert false; return }
+        let .Some(claim) = p.claim else { assert false; return }
+        let .Some(affinity) = p.affinity else { assert false; return }
+        assert claim("$$1,095%")
+        assert affinity("one", "two") == .Some(1.0)
+    }
+    first_test_cut("odometer", [], "$$99%", "$$1,095%", ["o0", "+", "+", "+", "o1", "o2", "o3"], ["", "wheel-up", "", "wheel-up", "wheel-up", "wheel-up", ""])
+    first_test_cut("odometer", [], "$$1,095%", "$$95%", ["o0", "o4", "o5", "o6"], ["", "wheel-down", "wheel-down", ""])
+    first_test_cut("odometer", [], "-12.0", "-2.1", ["o0", "o2", "o3", "o4"], ["", "wheel-up", "", "wheel-up"])
+    first_test_cut("odometer", [], "1 999", "1 600", ["o0", "o1", "o2", "o3", "o4"], ["wheel-down", "", "wheel-down", "wheel-down", "wheel-down"])
+    first_test_cut("odometer", ["down"], "☀️1%", "☀️2.25%", ["o0", "o1", "+", "+", "+", "o2", "o3"], ["", "", "wheel-down", "", "wheel-down", "wheel-down", ""])
+    first_test_cut("odometer", ["up"], "😽9%", "😽0%", ["o0", "o1", "o2"], ["", "wheel-up", ""])
+    let .Some(p) = first_plugin("odometer", []) else { assert false; return }
+    let .Some(claim) = p.claim else { assert false; return }
+    let .Some(affinity) = p.affinity else { assert false; return }
+    for word in ["2", "1 220", "𐐀$$5", "5𐐀$$", "1\u{85}%", "1 %", "1,2", "3.4.5", "2 ", ",.99", "a5bcd"] { assert claim(word) }
+    for word in ["𐐀𐐀5", "5𐐀𐐀", "1 220", "1\u{85}220", "1\u{feff}%", "€٢", "%", " 2", "3\r", "a5bcde"] { assert !claim(word) }
+    assert affinity("$$99%", "4.5") == .Some(1.0)
+    assert affinity("one", "4.5") == .None
+}
+
+test "plugins-first: blur spring, mask slots and redline linger" {
+    let .Some(blur) = first_plugin("blur", []) else { assert false; return }
+    assert blur.spring == .Some(Spring { stiffness: 265.0, damping: 32.6 })
+    assert blur.max_shift == .Some(3)
+    assert blur.letters
+    assert blur.runs == .Some(0)
+    assert blur.run_enter.is_none()
+    assert blur.run_exit.is_none()
+    let .Some(mask) = first_plugin("mask", ["0", ".04", "word", "1", "below", "0", ".25"]) else { assert false; return }
+    assert mask.letters
+    assert mask.animate[0].1.slot
+    assert mask.animate[0].1.ink == "ÅÉÖbdfghjklpqtyÿ"
+    let .Some(redline) = first_plugin("redline", [".625"]) else { assert false; return }
+    assert redline.linger == 0.625
+}
+
+priv fn first_test_redline(from: str, to: str, expected: [str], kept: [str]) {
+    let .Some(p) = first_plugin("redline", []) else { assert false; return }
+    let .Some(whole) = p.whole else { assert false; return }
+    let first_ids = Ids.new()
+    let before = whole(p, from, [], mut first_ids) ?? [Segment { id: "single", string: from.clone() }]
+    let i: u64 = 0
+    while i < before.len() {
+        before[i].id = "o$i"
+        i += 1
+    }
+    let ids = Ids.new()
+    let got = whole(p, to, before, mut ids)
+    if expected.len() == 0 { assert got.is_none(); return }
+    let .Some(got) = got else { assert false; return }
+    assert got.len() == expected.len()
+    for i in 0..got.len() {
+        assert got[i].string == expected[i]
+        if kept[i] != "+" { assert got[i].id == kept[i] }
+        else {
+            for old in before { assert got[i].id != old.id }
+        }
+    }
+}
+
+test "plugins-first: redline reuses pieces and breaks around the same LCS anchors" {
+    first_test_redline("one two\nsame\nold", "zero two\nsame\nnew\nextra", ["zero", " ", "two", "\n", "same", "\n", "new", "\n", "extra"], ["+", "o1", "o2", "o3", "o4", "o5", "+", "+", "+"])
+    first_test_redline("A\nB", "B\nA", ["B", "\n", "A"], ["o2", "+", "+"])
+    first_test_redline("X  X X\n😺  é", "X X\n😺 é\n", ["X", " ", "X", "\n", "😺", " ", "é", "\n"], ["o0", "o1", "o3", "o6", "o7", "o8", "o10", "+"])
+    first_test_redline("a\nb\n", "ab", ["ab"], ["+"])
+    first_test_redline("x", "y", [], [])
+    let .Some(p) = first_plugin("redline", []) else { assert false; return }
+    let .Some(cut) = p.segment else { assert false; return }
+    let ids = Ids.new()
+    assert cut(p, SegmentCtx { word: "$$1,095%" }, mut ids) == [Segment { id: "$$1,095%", string: "$$1,095%" }]
+}
+
+priv fn first_test_tween(p: Plugin, from: str, to: str, numbers: [f64], decimals: u64, grouped: bool,
+                         prefixes: [str], after: str, formatted: [str], exact: bool,
+                         texts: [str], scheduled: [f64]) {
+    let .Some(tween) = p.tween else { assert false; return }
+    let steps = tween(p, from, to)
+    assert steps.len() == numbers.len() + if exact { 1 } else { 0 }
+    let collected: Vec<str> = []
+    let times: Vec<f64> = []
+    for i in 0..steps.len() {
+        let step = steps[i]
+        assert std.f64.abs(step.at - p.numbers[0] * i.to_f64() / p.numbers[1]) <= 0.000000001
+        let text = if i < numbers.len() {
+            assert std.f64.abs(step.number - numbers[i]) <= 0.000000001
+            assert step.value.is_none()
+            assert step.decimals == decimals
+            assert step.grouped == grouped
+            assert step.before == prefixes[i]
+            assert step.after == after
+            let s = step.before.clone()
+            s.push(formatted[i])
+            s.push(step.after)
+            s
+        } else {
+            assert step.value == .Some(to.clone())
+            to.clone()
+        }
+        if collected.is_empty() || text != collected[collected.len() - 1] {
+            collected.push(move text)
+            times.push(step.at)
+        }
+    }
+    assert collected == texts.to_vec()
+    assert times.len() == scheduled.len()
+    for i in 0..times.len() { assert std.f64.abs(times[i] - scheduled[i]) <= 0.000000001 }
+}
+
+test "plugins-first: countup tween values, exact target and formatted duplicates" {
+    // The numeric candidates and their formatting are from the real plugin's Intl.NumberFormat calls.
+    let .Some(p) = first_plugin("countup", ["250", "6"]) else { assert false; return }
+    first_test_tween(p, "$$1,299.99", "−€2,430.80u",
+        [271.77800925925885, 1325.3807407407405, 1964.4512499999998, 2292.622592592592, 2413.5278240740736],
+        2, true, ["-€", "-€", "-€", "-€", "-€"], "u",
+        ["271.78", "1,325.38", "1,964.45", "2,292.62", "2,413.53"], true,
+        ["-€271.78u", "-€1,325.38u", "-€1,964.45u", "-€2,292.62u", "-€2,413.53u", "−€2,430.80u"],
+        [0.0, 41.666666666666664, 83.33333333333333, 125.0, 166.66666666666666, 208.33333333333334])
+    first_test_tween(p, "(3.00)", "+1.20k",
+        [1.230555555555556, 0.04444444444444473, 0.6750000000000003, 1.0444444444444443, 1.1805555555555554],
+        2, false, ["-+", "-+", "+", "+", "+"], "k",
+        ["1.23", "0.04", "0.68", "1.04", "1.18"], true,
+        ["-+1.23k", "-+0.04k", "+0.68k", "+1.04k", "+1.18k", "+1.20k"],
+        [0.0, 41.666666666666664, 83.33333333333333, 125.0, 166.66666666666666, 208.33333333333334])
+    first_test_tween(p, "1.00", "2.00",
+        [1.4212962962962963, 1.7037037037037037, 1.875, 1.9629629629629628, 1.9953703703703702],
+        2, false, ["", "", "", "", ""], "",
+        ["1.42", "1.70", "1.88", "1.96", "2.00"], true,
+        ["1.42", "1.70", "1.88", "1.96", "2.00"], [0.0, 41.666666666666664, 83.33333333333333, 125.0, 166.66666666666666])
+    first_test_tween(p, "0", "1", [0.42129629629629617, 0.7037037037037036, 0.875, 0.9629629629629629, 0.9953703703703703],
+        0, false, ["", "", "", "", ""], "", ["0", "1", "1", "1", "1"], true, ["0", "1"], [0.0, 41.666666666666664])
+    let .Some(p2) = first_plugin("countup", ["77", "3.5"]) else { assert false; return }
+    first_test_tween(p2, "abc123.4", "999.zz", [679.9037900874634, 930.0752186588921, 996.4472303206998, 1001.5527696793004],
+        0, false, ["", "", "", ""], ".zz", ["680", "930", "996", "1002"], false,
+        ["680.zz", "930.zz", "996.zz", "1002.zz"], [0.0, 22.0, 44.0, 66.0])
+    let .Some(tween) = p.tween else { assert false; return }
+    assert tween(p, "1..2", "3").is_empty()
+    assert tween(p, "a b", "0.4").is_empty()
+    assert tween(p, "9\r9", "1").is_empty()
+    assert tween(p, "1.00", "1.0").is_empty()
+}
