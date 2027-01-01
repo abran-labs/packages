@@ -537,7 +537,8 @@ function browserDom(memory, wake) {
     dom_cut(root, ptr, len, words, ep, el) {
       const text = read(ptr, len), ends = view(4, ep, el);
       const granularity = words ? "word" : "grapheme";
-      const locale = get(root)?.closest("[lang]")?.lang || "en";
+      const node = get(root);
+      const locale = node?.closest("[lang]")?.lang || node?.getRootNode().host?.closest("[lang]")?.lang || "en";
       const seg = typeof Intl.Segmenter === "function" && remember(segmenters, `${locale}|${granularity}`, () => {
         try { return new Intl.Segmenter(locale, { granularity }); }
         catch { return new Intl.Segmenter("en", { granularity }); }
@@ -675,14 +676,164 @@ function browserDom(memory, wake) {
     dom_now: () => performance.now(),
     dom_random: () => Math.random(),
     dom_state: () => +((reduced ??= matchMedia("(prefers-reduced-motion: reduce)")).matches) | (+document.hidden << 1),
-    dom_event: (id, kind) => get(id).dispatchEvent(new CustomEvent(events[kind], { bubbles: true, composed: true })),
+    dom_event(id, kind) {
+      const node = get(id);
+      const target = node.getRootNode().host ?? node;
+      // User handlers may remove the element or write a new value. Don't re-enter Wasm.
+      queueMicrotask(() => target.dispatchEvent(new CustomEvent(events[kind], { bubbles: true, composed: true })));
+    },
   };
-  return { imports, nodes, end() {
-    snapshots.clear();
-    running.clear();
-    where.clear();
-    range = undefined;
-  } };
+  return {
+    imports, nodes,
+    bytes: (ptr, len) => view(1, ptr, len),
+    end() {
+      snapshots.clear();
+      running.clear();
+      where.clear();
+      range = undefined;
+    },
+    stop() {
+      for (const token of pending.keys()) imports.dom_forget(token);
+    },
+  };
 }
 
-export { browserDom };
+// blood-web owns the light DOM (the initial text and each update). The engine
+// owns the shadow DOM, so neither hydration nor setting textContent touches it.
+function installMorph(wasmUrl, css) {
+  if (customElements.get("ui-morph")) return;
+  const optionsAttr = "data-ui-morph-options";
+  const cursorAttr = "data-ui-morph-cursor";
+  const encoder = new TextEncoder();
+  const queued = new Set(), active = new Map();
+  let scheduled = false, failed = false, loading, wasm, handle, sheet;
+  let ptr = 0, capacity = 0;
+  const dom = browserDom(() => wasm.memory, (token, now) => {
+    try { wasm.morph_wake(handle, token, now); }
+    catch (error) { fail(error); }
+    finally { dom.end(); }
+  });
+
+  function fail(error) {
+    if (failed) return;
+    failed = true;
+    dom.stop();
+    for (const [el, state] of active) {
+      for (const animation of state.root.getAnimations({ subtree: true })) animation.cancel();
+      el.shadowRoot.replaceChildren(document.createElement("slot"));
+      el.stop();
+    }
+    for (const el of queued) el.stop();
+    active.clear();
+    queued.clear();
+    console.error("ui-morph:", error);
+  }
+
+  function load() {
+    if (loading) return;
+    loading = (async () => {
+      const response = await fetch(wasmUrl);
+      if (!response.ok) throw new Error(`WebAssembly fetch failed: HTTP ${response.status}`);
+      const imports = { env: dom.imports };
+      const { instance } = typeof WebAssembly.instantiateStreaming === "function"
+        && response.headers.get("content-type")?.includes("application/wasm")
+        ? await WebAssembly.instantiateStreaming(response, imports)
+        : await WebAssembly.instantiate(await response.arrayBuffer(), imports);
+      wasm = instance.exports;
+      wasm.__wasm_call_ctors?.();
+      handle = wasm.morph_start((Math.random() * 2 ** 32) >>> 0);
+      sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      schedule();
+    })().catch(fail);
+  }
+
+  function schedule(el) {
+    if (failed) return;
+    if (el) queued.add(el);
+    if (!wasm || scheduled || !queued.size) return;
+    scheduled = true;
+    queueMicrotask(flush);
+  }
+
+  function write(a, b = "") {
+    const need = 3 * (a.length + b.length);
+    if (need > capacity) {
+      if (ptr) wasm.blood_free(ptr, capacity);
+      capacity = Math.max(need, capacity * 2, 256);
+      ptr = wasm.blood_alloc(capacity, 16) >>> 0;
+      if (!ptr) throw new Error("WebAssembly input allocation failed");
+    }
+    const size = a ? encoder.encodeInto(a, dom.bytes(ptr, capacity)).written : 0;
+    const at = ptr + size;
+    const rest = b ? encoder.encodeInto(b, dom.bytes(at, capacity - size)).written : 0;
+    return [ptr, size, at, rest];
+  }
+
+  function flush() {
+    scheduled = false;
+    if (failed) return;
+    let changed = false;
+    try {
+      for (const el of queued) {
+        let state = active.get(el);
+        if (!el.isConnected) {
+          if (state) {
+            wasm.morph_close(handle, state.id);
+            dom.imports.dom_remove(state.id);
+            active.delete(el);
+          }
+          continue;
+        }
+        const text = el.textContent, options = el.getAttribute(optionsAttr) ?? "";
+        if (!state) {
+          const shadow = el.shadowRoot ?? el.attachShadow({ mode: "open" });
+          shadow.adoptedStyleSheets = [sheet];
+          const root = document.createElement("span");
+          if (el.hasAttribute("dir")) root.setAttribute("dir", el.getAttribute("dir"));
+          root.setAttribute(prefix + "root", "");
+          root.textContent = text;
+          shadow.replaceChildren(root);
+          const id = dom.nodes.add(root);
+          active.set(el, { id, root, options, text });
+          wasm.morph_open(handle, id, ...write(options, text));
+        } else {
+          if (options !== state.options) {
+            wasm.morph_configure(handle, state.id, ...write(options).slice(0, 2));
+            state.options = options;
+            changed = true;
+          }
+          if (text !== state.text) {
+            const cursor = el.getAttribute(cursorAttr);
+            wasm.morph_update(handle, state.id, ...write(text).slice(0, 2), cursor === null ? -1 : Number(cursor) | 0);
+            state.text = text;
+            changed = true;
+          }
+        }
+      }
+      queued.clear();
+      if (changed) wasm.morph_flush(handle);
+    } catch (error) { fail(error); }
+    finally { dom.end(); }
+  }
+
+  customElements.define("ui-morph", class extends HTMLElement {
+    #observer = new MutationObserver(() => schedule(this));
+    connectedCallback() {
+      if (failed) return;
+      this.#observer.observe(this, {
+        childList: true, characterData: true, subtree: true, attributes: true,
+        attributeFilter: [optionsAttr],
+      });
+      load();
+      schedule(this);
+    }
+    disconnectedCallback() {
+      this.stop();
+      schedule(this);
+    }
+    stop() { this.#observer.disconnect(); }
+  });
+}
+
+export { browserDom, installMorph };
