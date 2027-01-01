@@ -123,7 +123,7 @@ pub fn scramble(glyphs: str = "abcdefghijklmnopqrstuvwxyz0123456789", rate: f64 
 priv fn scramble_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
     let appear = second_stagger(c.index, c.arriving, c.duration, p.numbers[1], 0.5)
     Motion { acts: [
-        .Play(Play { frames: [second_frame([second_alpha(0.0)]), second_frame([second_alpha(0.0)])], duration: appear }),
+        .Play(Play { frames: [second_frame([second_alpha(0.0)]), second_frame([second_alpha(0.0)])], duration: appear, waited: false }),
         .Scramble {
             target: .Mover, text: c.text.clone(), glyphs: p.words[0].clone(), rate: p.numbers[0],
             from: appear, until: appear + c.duration / 2.0, then: .Some(c.text.clone()),

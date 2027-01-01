@@ -126,7 +126,7 @@ pub struct Ctx {
     pub new_value: str = ""
     /// The first hook of this plugin in this morph.
     pub first: bool = false
-    /// The kind of the plugin's last segment in the new value, else the box's own.
+    /// The plugin's latest owned kind, kept between morphs; odometer starts with `"wheel-up"`.
     pub latest: str = ""
     /// The other box in the same replaced gap, when there is one.
     pub replaces: u32 = 0
