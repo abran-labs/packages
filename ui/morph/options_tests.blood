@@ -1,0 +1,19 @@
+namespace abran.ui.morph
+
+test "options: missing keys and explicit empty plugins are distinct" {
+    let defaults = Options.parse("")
+    assert defaults.duration == 400.0
+    assert defaults.ease == "cubic-bezier(0.19, 1, 0.22, 1)"
+    assert defaults.reduced
+    assert defaults.plugins().len() == 1
+    assert Options.parse("plugin=\n").plugins().is_empty()
+}
+
+test "options: plugin args preserve order, escaping and Unicode" {
+    let o = Options.parse("duration=60.25\nplugin=scramble|α\\|b\\\\c\\n➡|40|\nplugin=classic\nreduced=0\ndecimal=,\nspring=140 18 1 0.01")
+    assert o.duration == 60.25
+    assert !o.reduced
+    assert o.decimal == ","
+    assert o.plugin_key == [["scramble", "α|b\\c\n➡", "40", ""], ["classic"]]
+    assert o.spring == .Some(Spring { stiffness: 140.0, damping: 18.0, precision: 0.01 })
+}

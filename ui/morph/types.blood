@@ -46,6 +46,8 @@ pub struct Play {
     pub add: bool = false
     /// Torph's `ctx.animate`: starts from where an interrupted morph left the target. False is a bare `element.animate`.
     pub carry: bool = true
+    /// Whether this animation is part of the motion the hook returned.
+    pub waited: bool = true
     /// The box is removed when this one finishes.
     pub removes: bool = false
 }
@@ -58,6 +60,8 @@ pub struct Beat {
     pub then: Option<str> = .None
     /// Cancels `play` once it has finished, so its fill doesn't hold.
     pub cancel: bool = false
+    /// Starts in a microtask rather than in the hook itself.
+    pub deferred: bool = false
 }
 
 /// What a hook asks the engine to do, in order. Everything stops when a later morph interrupts.
@@ -85,7 +89,7 @@ pub enum Act {
 pub enum Wait {
     /// Nothing: wait for the box's own animations. The box isn't marked as moving.
     Own
-    /// An array of animations: wait for every `Play`, `Ghost` and sequence in `acts`.
+    /// An array of animations or a promise: wait for each waited `Play`, `Ghost` and sequence in `acts`.
     Acts
 }
 
@@ -122,8 +126,11 @@ pub struct Ctx {
     pub new_value: str = ""
     /// The first hook of this plugin in this morph.
     pub first: bool = false
-    /// The kind of the plugin's last segment in the new value, else the box's own.
+    /// The plugin's latest owned kind, kept between morphs; odometer starts with `"wheel-up"`.
     pub latest: str = ""
+    /// The other box in the same replaced gap, when there is one.
+    pub replaces: u32 = 0
+    pub replaced_by: u32 = 0
 }
 
 /// A run that moves as one shape. `rects` and `from` have one entry per box.
@@ -162,6 +169,8 @@ pub struct Ids {
     pub counters: Map<str, u64>
     /// The plugin that is cutting now.
     pub plugin: str = ""
+    /// Actual plugin cuts in this value, by plugin index; reused segments don't update these.
+    pub latest: Vec<(u64, str)> = []
 }
 
 @derive(Copy, Eq, Show)
@@ -203,6 +212,8 @@ pub struct Plugin {
     pub spring: Option<Spring> = .None
     pub letters: bool = false
     pub touches: Option<fn(str) -> bool> = .None
+    /// Keeps a value in boxes when the morph is at rest.
+    pub boxes: Option<fn(str) -> bool> = .None
     pub claim: Option<fn(str) -> bool> = .None
     pub segment: Option<fn(Plugin, SegmentCtx, mut Ids) -> Vec<Segment>> = .None
     /// `segment` reads `split`.

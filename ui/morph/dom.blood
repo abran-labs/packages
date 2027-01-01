@@ -18,6 +18,8 @@ pub extern service Dom {
     fn lines(node: u32, text: [u8]) = "dom_lines"
     fn attr(node: u32, name: [u8], value: [u8]) = "dom_attr"
     fn no_attr(node: u32, name: [u8]) = "dom_no_attr"
+    /// Used once at setup to leave an author-supplied direction alone.
+    fn has_attr(node: u32, name: [u8]) -> bool = "dom_has_attr"
     /// `css` with every `@` replaced by the next of `args`. Empty removes the property.
     fn style(node: u32, name: [u8], css: [u8], args: [f64]) = "dom_style"
 
@@ -39,6 +41,8 @@ pub extern service Dom {
     /// 1 for ligatures, 1 for contextual alternates, 1 when right to left, 1 when a canvas can stand in for the font.
     fn read(root: u32, mut out: [f64]) = "dom_read"
     fn font(root: u32) -> u32 = "dom_font"
+    /// Bit 1: `height: 1lh`; bit 2: `width: round(up, 1.5px, 1px)`.
+    fn features() -> u32 = "dom_features"
 
     // Fonts, remembered per font in the browser
     /// Whether the font draws the end of `a` and the start of `b` as one glyph.
@@ -58,17 +62,22 @@ pub extern service Dom {
 
     // Motion
     /// Frames are separated by U+001E and their fields by U+001F. A field is `name=css`; `offset` and `easing` too.
-    /// Every `@` is the next of `args`. `timing` is duration, delay, fill (0 none, 1 backwards, 2 forwards, 3 both), 1 to add.
+    /// Every `@` in the frames, then in `easing`, takes the next of `args`.
+    /// `timing` is duration, delay, fill (0 none, 1 backwards, 2 forwards, 3 both), 1 to add.
     fn animate(node: u32, frames: [u8], args: [f64], easing: [u8], timing: [f64]) -> u32 = "dom_animate"
     /// As `animate`, but starts from where `dom_where` last read the node, moved by (x, y), and cancels what this takes over (Torph's `animateFrom`).
     fn animate_from(node: u32, frames: [u8], args: [f64], easing: [u8], timing: [f64], x: f64, y: f64) -> u32 = "dom_animate_from"
     /// Reads and keeps what is animating under the root, and where it is (Torph's `snapshotAnimations`).
     fn snapshot(root: u32) = "dom_snapshot"
+    /// Drops a root's snapshot after its last write phase.
+    fn unsnapshot(root: u32) = "dom_unsnapshot"
     /// Cancels what the last snapshot, or a later `animate`, has running on the node.
     fn cancel_all(node: u32) = "dom_cancel_all"
     /// Gives `to` copies of what `from` is running, at the same point.
     fn share_motion(from: u32, to: [u32]) = "dom_share_motion"
     fn cancel(animation: u32) = "dom_cancel"
+    /// Frees the handle without changing the animation's playback or fill.
+    fn release(animation: u32) = "dom_release"
     fn seek(animation: u32, ms: f64) = "dom_seek"
     fn rate(animation: u32, times: f64) = "dom_rate"
     /// Plays what is left of the node's animations in at most `ms`.
@@ -85,6 +94,9 @@ pub extern service Dom {
     fn settled(animations: [u32], token: u32) = "dom_settled"
     /// When everything finite that runs on the node, or under it with `deep`, has ended. Returns false, and never wakes, when nothing does.
     fn idle(node: u32, deep: bool, token: u32) -> bool = "dom_idle"
+    /// Like shallow `idle`, but one document/shadow-root animation query for the whole batch.
+    /// Wakes every token, including those for nodes without animations.
+    fn idle_many(nodes: [u32], tokens: [u32]) = "dom_idle_many"
     fn forget(token: u32) = "dom_forget"
     fn now() -> f64 = "dom_now"
     fn random() -> f64 = "dom_random"

@@ -1,0 +1,377 @@
+namespace abran.ui.morph
+
+priv fn first_digit(b: u8) -> bool { b >= 48 && b <= 57 }
+
+/// Bounds of the ASCII digit run, with anything matching JavaScript's dot between the digits.
+priv fn first_parts(text: str) -> Option<(u64, u64)> {
+    let start: u64 = 0
+    while start < text.len() && !first_digit(text.byte(start)) { start += 1 }
+    if start == text.len() { return .None }
+    let end = text.len()
+    while !first_digit(text.byte(end - 1)) { end -= 1 }
+    let core = text[start..end]
+    if core.contains("\n") || core.contains("\r") || core.contains(" ") || core.contains(" ") { return .None }
+    .Some((start, end))
+}
+
+priv fn first_negative(prefix: str) -> bool {
+    prefix.contains("-") || prefix.contains("−") || prefix.contains("(")
+}
+
+priv struct CountupFigure {
+    before: str
+    after: str
+    number: f64
+    decimals: u64
+    grouped: bool
+}
+
+priv fn countup_figure(text: str) -> Option<CountupFigure> {
+    let .Some((start, end)) = first_parts(text) else { return .None }
+    let core = text[start..end]
+    let decimals: u64 = 0
+    let dot = false
+    let grouped = false
+    for at in 0..core.len() {
+        let b = core.byte(at)
+        if b == 46 {
+            if dot { return .None }
+            dot = true
+        } else if b == 44 {
+            grouped = true
+            if dot { decimals += 1 }
+        } else if first_digit(b) {
+            if dot { decimals += 1 }
+        } else { return .None }
+    }
+    let n = std.num.parse_f64(core.clone().replace(",", "")) ?? std.f64.NAN
+    if !std.f64.is_finite(n) { return .None }
+    let before = text[0..start]
+    .Some(CountupFigure {
+        before: before.clone().replace("-", "").replace("−", ""),
+        after: text[end..text.len()].clone(),
+        number: if first_negative(before) { -n } else { n },
+        decimals,
+        grouped,
+    })
+}
+
+priv fn countup(args: [str]) -> Plugin {
+    Plugin {
+        name: "countup", numbers: [first_number(args, 0, 1000.0), first_number(args, 1, 24.0)],
+        tween: .Some(countup_tween), ..classic()
+    }
+}
+
+priv fn countup_tween(p: Plugin, from: str, to: str) -> Vec<Step> {
+    let .Some(a) = countup_figure(from) else { return [] }
+    let .Some(b) = countup_figure(to) else { return [] }
+    let steps = p.numbers[1]
+    if a.number == b.number || !std.f64.is_finite(steps) { return [] }
+    let out: Vec<Step> = []
+    let i: f64 = 0.0
+    while i < steps {
+        let at = p.numbers[0] * i / steps
+        if i == steps - 1.0 {
+            out.push(Step { value: .Some(to.clone()), at })
+        } else {
+            let t = (i + 1.0) / steps
+            let n = a.number + (b.number - a.number) * (1.0 - std.f64.pow(1.0 - t, 3.0))
+            let before = if n < 0.0 { let prefix = b.before; "-$prefix" } else { b.before.clone() }
+            // Consecutive equal strings must be dropped after the engine formats these candidates.
+            out.push(Step {
+                at, number: std.f64.abs(n), decimals: b.decimals, grouped: b.grouped,
+                before, after: b.after.clone(),
+            })
+        }
+        i += 1.0
+    }
+    out
+}
+
+/// The first match of /-?\d[\d,]*(?:\.\d+)?/; starts over after anything outside that run.
+priv fn mask_figure(text: str) -> f64 {
+    let at: u64 = 0
+    while at < text.len() && !first_digit(text.byte(at)) { at += 1 }
+    if at == text.len() { return std.f64.NAN }
+    let start = if at > 0 && text.byte(at - 1) == 45 { at - 1 } else { at }
+    while at < text.len() && (first_digit(text.byte(at)) || text.byte(at) == 44) { at += 1 }
+    if at + 1 < text.len() && text.byte(at) == 46 && first_digit(text.byte(at + 1)) {
+        at += 2
+        while at < text.len() && first_digit(text.byte(at)) { at += 1 }
+    }
+    std.num.parse_f64(text[start..at].clone().replace(",", "")) ?? std.f64.NAN
+}
+
+priv fn mask(args: [str]) -> Plugin {
+    Plugin {
+        name: "mask",
+        numbers: [first_number(args, 0, 0.0), first_number(args, 1, 0.04), first_number(args, 6, 0.25)],
+        words: [first_word(args, 2, "word"), first_word(args, 3, "0"), first_word(args, 4, "below"), first_word(args, 5, "0")],
+        letters: first_word(args, 3, "0") == "1", runs: .Some(0), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks {
+            slot: true, ink: "ÅÉÖbdfghjklpqtyÿ", enter: .Some(mask_enter), exit: .Some(mask_exit),
+        })],
+        ..classic()
+    }
+}
+
+@derive(Copy)
+priv enum MaskEdge { Below, Above, Left, Right }
+
+priv fn mask_edge(p: Plugin, c: Ctx) -> MaskEdge {
+    match p.words[2] {
+        "left" => .Left,
+        "right" => .Right,
+        "above" => .Above,
+        "auto" => if mask_figure(c.new_value) < mask_figure(c.old_value) { .Above } else { .Below },
+        _ => .Below,
+    }
+}
+
+priv fn mask_outside(edge: MaskEdge, tilt: f64, far: f64) -> (Frame, str, bool) {
+    let (origin, side, sign): (str, bool, f64) = match edge {
+        .Below => ("50% 0", false, 1.0),
+        .Above => ("50% 100%", false, -1.0),
+        .Right => ("0 50%", true, 1.0),
+        .Left => ("100% 50%", true, -1.0),
+    }
+    let transform = if side {
+        if tilt != 0.0 {
+            first_css("transform", "perspective(10em) translateX(calc(@% + @em)) rotateY(@deg)", [sign * 100.0, sign * 0.2, sign * tilt])
+        } else {
+            first_css("transform", "translateX(calc(@% + @em))", [sign * 100.0, sign * 0.2])
+        }
+    } else if tilt != 0.0 {
+        first_css("transform", "perspective(10em) translateY(@px) rotateX(@deg)", [sign * far, -sign * tilt])
+    } else {
+        first_css("transform", "translateY(@px)", [sign * far])
+    }
+    (first_frame([transform, first_text("transformOrigin", origin)]), move origin, side)
+}
+
+priv fn mask_level(tilt: f64, origin: str) -> Frame {
+    let transform = if tilt != 0.0 {
+        "perspective(10em) translate(0px, 0px) rotateX(0deg) rotateY(0deg)"
+    } else { "translate(0px, 0px)" }
+    first_frame([first_text("transform", transform), first_text("transformOrigin", origin)])
+}
+
+priv fn mask_clip(duration: f64, fill: Fill) -> Act {
+    let frame = first_frame([first_text("clipPath", "inset(0 0 0 0)")])
+    .Play(Play { frames: [frame.clone(), frame], duration, fill, carry: false })
+}
+
+priv fn mask_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let tilt = p.numbers[0]
+    let clear = p.numbers[2]
+    let (start, origin, side) = mask_outside(mask_edge(p, c), tilt, c.clear)
+    let step = if p.words[0] == "line" {
+        c.line.to_f64() * 0.12
+    } else {
+        first_stagger(c.index, c.arriving, p.numbers[1], 0.25)
+    }
+    let acts: Vec<Act> = []
+    if first_slide(c, false, c.ease) is .Some(slide) { acts.push(move slide) }
+    if side { acts.push(mask_clip(c.duration * (1.0 + clear), .None)) }
+    acts.push(.Play(Play {
+        target: .Mover, frames: [start, mask_level(tilt, origin)],
+        duration: c.duration, delay: (clear + step) * c.duration,
+        easing: if p.words[3] == "1" { "cubic-bezier(0.34, 1.56, 0.64, 1)" } else { c.ease.clone() },
+        fill: .Backwards,
+    }))
+    Motion { acts }
+}
+
+priv fn mask_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let tilt = p.numbers[0]
+    let clear = p.numbers[2]
+    let edge: MaskEdge = match mask_edge(p, c) {
+        .Below => .Above, .Above => .Below, .Left => .Right, .Right => .Left,
+    }
+    let (end, origin, side) = mask_outside(edge, tilt, c.clear)
+    let time = if clear > 0.0 { c.duration * clear * 1.6 } else { c.duration }
+    let acts: Vec<Act> = []
+    if side { acts.push(mask_clip(time, .Both)) }
+    acts.push(.Play(Play {
+        target: .Mover, frames: [mask_level(tilt, origin), end], duration: time,
+        easing: if clear > 0.0 { "cubic-bezier(0.4, 0, 0.7, 0.6)" } else { c.ease.clone() },
+        fill: .Both,
+    }))
+    Motion { acts }
+}
+
+priv fn odometer(args: [str]) -> Plugin {
+    let wheel = Hooks {
+        slot: true, enter: .Some(odometer_enter), persist: .Some(odometer_persist), exit: .Some(odometer_exit),
+    }
+    let p = Plugin {
+        name: "odometer", words: [first_word(args, 0, "auto")], claim: .Some(odometer_claim), token: .None,
+        segment: .Some(odometer_segment), splits: false, affinity: .Some(odometer_affinity),
+        ..classic()
+    }
+    p.kinds.push(("wheel-up", wheel.clone()))
+    p.kinds.push(("wheel-down", wheel))
+    p
+}
+
+/// ECMAScript whitespace, including the BOM and excluding NEL.
+priv fn first_js_space(cp: u32) -> bool {
+    (cp >= 9 && cp <= 13) || (cp >= 0x2000 && cp <= 0x200a) ||
+        cp == 32 || cp == 0xa0 || cp == 0x1680 || cp == 0x2028 || cp == 0x2029 ||
+        cp == 0x202f || cp == 0x205f || cp == 0x3000 || cp == 0xfeff
+}
+
+priv fn odometer_affix(text: str) -> bool {
+    let at: u64 = 0
+    let units: u64 = 0
+    while at < text.len() {
+        let d = std.text.decode_char(text, at)
+        let cp: u32 = d.c
+        if first_js_space(cp) || (cp >= 48 && cp <= 57) { return false }
+        units += if cp > 0xffff { 2 } else { 1 }
+        if units > 3 { return false }
+        at += d.len
+    }
+    true
+}
+
+priv fn odometer_claim(word: str) -> bool {
+    let at: u64 = 0
+    while at < word.len() && !first_digit(word.byte(at)) { at += 1 }
+    if at == word.len() || !odometer_affix(word[0..at]) { return false }
+    while at < word.len() {
+        let d = std.text.decode_char(word, at)
+        let cp: u32 = d.c
+        if (cp >= 48 && cp <= 57) || cp == 46 || cp == 44 || cp == 58 || cp == 39 || cp == 0xa0 || cp == 0x202f {
+            at += d.len
+        } else { break }
+    }
+    odometer_affix(word[at..word.len()])
+}
+
+priv fn odometer_affinity(a: str, b: str) -> Option<f64> {
+    if odometer_claim(a) && odometer_claim(b) { .Some(1.0) } else { .None }
+}
+
+priv fn odometer_value(text: str) -> f64 {
+    let .Some((start, end)) = first_parts(text) else { return 0.0 }
+    let number = ""
+    let dot = false
+    for at in start..end {
+        let b = text.byte(at)
+        if b == 46 {
+            if dot { return 0.0 }
+            dot = true
+        }
+        if first_digit(b) || b == 46 { number.push(text[at..at + 1]) }
+    }
+    let n = std.num.parse_f64(number) ?? 0.0
+    if first_negative(text[0..start]) { -n } else { n }
+}
+
+priv fn odometer_offsets(word: str) -> Vec<u64> {
+    let .Some((a, b)) = first_parts(word) else { return [0, 0, 0, 0] }
+    [0, a, b, word.len()]
+}
+
+priv fn odometer_segment(p: Plugin, c: SegmentCtx, mut ids: Ids) -> Vec<Segment> {
+    let previous = c.previous ?? []
+    let from = ""
+    let per_char = true
+    for each in previous {
+        from.push(each.string)
+        if each.string.is_empty() || first_char_after(each.string, 0) != each.string.len() { per_char = false }
+    }
+    let trend = p.words[0]
+    let up = trend == "up" || (trend == "auto" && (from.is_empty() || odometer_value(c.word) >= odometer_value(from)))
+    let next = odometer_offsets(c.word)
+    let old: Vec<u64> = [0, 0, 0, 0]
+    if per_char {
+        let offsets = odometer_offsets(from)
+        for i in 1..4 { old[i] = old[i - 1] + std.text.char_count(from[offsets[i - 1]..offsets[i]]) }
+    }
+    let out: Vec<Segment> = []
+    for part in 0..3 {
+        let at = next[part]
+        let stop = next[part + 1]
+        let count = std.text.char_count(c.word[at..stop]).to_i64()
+        let start = if part == 0 { 0 } else { (old[part + 1] - old[part]).to_i64() - count }
+        let i = start
+        while at < stop {
+            let end = first_char_after(c.word, at)
+            let id = if i >= 0 && old[part] + i.to_u64() < old[part + 1] {
+                previous[old[part] + i.to_u64()].id.clone()
+            } else { ids.mint() }
+            let kind = if first_digit(c.word.byte(at)) { if up { "wheel-up" } else { "wheel-down" } } else { "" }
+            out.push(Segment { id, string: c.word[at..end].clone(), kind })
+            at = end
+            i += 1
+        }
+    }
+    out
+}
+
+priv fn odometer_digit(value: str) -> i64 { std.num.parse_i64(value) ?? 0 }
+
+priv fn odometer_roll(c: Ctx, from: i64, move acts: Vec<Act>) -> Vec<Act> {
+    acts.push(.Cancel(.Mover))
+    let to = odometer_digit(c.text)
+    let up = c.kind == "wheel-up"
+    let steps = if up { (to - from + 10) % 10 } else { (from - to + 10) % 10 }
+    let digits = ""
+    for i in 0..=steps {
+        if i > 0 { digits.push("\n") }
+        let n = if up { from + i } else { from - (steps - i) }
+        std.text.push_i64(mut digits, (n + 10) % 10)
+    }
+    let far = first_css("transform", "translateY(@px)", [-steps.to_f64() * c.line_height])
+    acts.push(.Text(.Mover, move digits))
+    acts.push(.Beats(.Mover, [Beat {
+        play: .Some(Play {
+            target: .Mover,
+            frames: [
+                first_frame([if up { first_none() } else { far.clone() }]),
+                first_frame([if up { far } else { first_none() }]),
+            ],
+            duration: c.duration, easing: c.ease.clone(), fill: .Forwards, carry: false,
+        }),
+        then: .Some("$to"), cancel: true,
+    }]))
+    acts
+}
+
+priv fn odometer_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let acts = odometer_roll(c, 0, [])
+    acts.push(.Play(Play {
+        target: .Mover, frames: [first_frame([first_opacity(0.0)]), first_frame([first_opacity(1.0)])],
+        duration: c.duration / 2.0, fill: .Backwards,
+    }))
+    Motion { acts }
+}
+
+priv fn odometer_persist(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let acts: Vec<Act> = [.Cancel(.Mover)]
+    if first_slide(c, true, c.ease) is .Some(slide) { acts.push(move slide) }
+    if c.was is .Some(was) {
+        if was != c.text {
+            for at in 0..was.len() {
+                if first_digit(was.byte(at)) { return Motion { acts: odometer_roll(c, odometer_digit(was), move acts) } }
+            }
+        }
+    }
+    Motion { acts }
+}
+
+priv fn odometer_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let up = if c.latest.is_empty() { c.kind == "wheel-up" } else { c.latest == "wheel-up" }
+    let y = if up { -c.line_height } else { c.line_height }
+    Motion { acts: [
+        .Play(Play {
+            target: .Mover,
+            frames: [Frame { props: [first_css("transform", "translateY(@px)", [y]), first_opacity(0.0)], offset: .Some(1.0) }],
+            duration: c.duration / 2.0, fill: .Both,
+        }),
+        .Hurry(4.0),
+    ] }
+}

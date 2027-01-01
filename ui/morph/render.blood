@@ -1,0 +1,528 @@
+namespace abran.ui.morph
+
+pub struct RenderWork {
+    pub phase: u32 = 0
+    pub value: str
+    pub cursor: Option<u64> = .None
+    pub drawn: str = ""
+    pub frames: Vec<Step> = []
+    pub old: Option<ContainerSize> = .None
+    pub diffed: Vec<Segment> = []
+    pub segments: Vec<Segment> = []
+    pub parts: Vec<(str, Vec<Segment>)> = []
+    pub splits: Vec<(str, Vec<Segment>)> = []
+    pub empty: bool = false
+    pub boxed: bool = false
+    pub clip: SlotClip = SlotClip {}
+    pub outgoing: Option<RenderSplit> = .None
+    pub reopen: Vec<RenderLetters> = []
+    pub letters: Vec<RenderLetters> = []
+    pub twin: u32 = 0
+    pub target: Option<BoxLayout> = .None
+    pub resize: Option<ContainerResize> = .None
+    pub size: Option<ContainerSize> = .None
+    pub flow: Vec<u32> = []
+    pub old_ids: Vec<str> = []
+    pub exits: Vec<u32> = []
+    pub anchors: Vec<Option<str>> = []
+    pub lingers: f64 = 0.0
+    pub detached: Vec<f64> = []
+    pub lingered: Vec<u32> = []
+    pub lingered_at: Vec<f64> = []
+    pub lingering: Vec<u32> = []
+    pub was: Vec<Segment> = []
+    pub before: Vec<BoxMeasure> = []
+    pub current: Vec<BoxMeasure> = []
+    pub linger_now: Vec<BoxMeasure> = []
+    pub first_frame: Vec<BoxMeasure> = []
+    pub height: f64 = 0.0
+    pub old_height: f64 = 0.0
+    pub entering: Vec<GestureRun> = []
+    pub leaving: Vec<GestureRun> = []
+    pub children: Vec<u32> = []
+    pub arriving: Vec<u32> = []
+    pub poses: Vec<(u32, Pose)> = []
+    pub pairs: Vec<(u32, u32)> = []
+    pub first: Vec<bool> = []
+    pub latest: Vec<str> = []
+}
+
+@derive(Copy)
+pub struct SlotClip {
+    pub ink_top: Option<f64> = .None
+    pub ink_bottom: Option<f64> = .None
+    pub growth: f64 = 0.0
+}
+
+pub struct RenderSplit { pub segments: Vec<Segment>, pub layout: BoxLayout }
+
+pub struct RenderLetters {
+    pub node: u32
+    pub segments: Vec<Segment>
+    pub layout: BoxLayout
+    pub width: f64
+}
+
+priv fn render_clip(u: EngineUnit, plugins: [Plugin], font: u32, style: [f64], segments: [Segment]) -> SlotClip needs { Dom } {
+    if u.ink == "" || style[0] == 0.0 { return SlotClip {} }
+    let any = for s in segments { if box_slot(plugins, s) { break true } } else { false }
+    let previous = for s in u.rendered { if box_slot(plugins, s) { break true } } else { false }
+    if !any && !previous { return SlotClip {} }
+    let m = Vec.filled<f64>(4, 0.0)
+    if !Dom.ink(font, std.bytes.of_str(u.ink), mut m) { return SlotClip {} }
+    let features = Dom.features()
+    if features & 1 == 0 { return SlotClip {} }
+    let fade = if style[2].is_nan() { style[0] * 0.15 } else { style[2] }
+    let height = if style[1].is_nan() { m[0] + m[1] } else { style[1] }
+    let centre = (m[0] - m[1]) / 2.0
+    let top = m[2] - centre
+    let bottom = m[3] + centre
+    let above = std.num.max(0.0, fade + top - height / 2.0)
+    let below = std.num.max(0.0, fade + bottom - height / 2.0)
+    SlotClip {
+        ink_top: .Some((top / style[0] * 10000.0).round() / 10000.0),
+        ink_bottom: .Some((bottom / style[0] * 10000.0).round() / 10000.0),
+        growth: if features & 2 != 0 { above.ceil() + below.ceil() } else { above + below },
+    }
+}
+
+priv fn render_segments(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, cursor: Option<u64>) -> Diff needs { Text } {
+    for i in 0..plugins.len() {
+        let p = plugins[i]
+        if p.whole is .Some(whole) {
+            ids.reset()
+            for s in u.previous { ids.reserve(s.id) }
+            ids.plugin = p.name.clone()
+            if whole(p, value, u.previous, mut ids) is .Some(segments) {
+                let owned = segments.clone()
+                segment_latest(mut ids, i, p, owned)
+                return Diff { segments: move owned, splits: [] }
+            }
+            break
+        }
+    }
+    if !u.previous.is_empty() {
+        diff(u.previous, value, plugins, cursor, u.options.decimal, mut ids)
+    } else {
+        Diff { segments: segment_text(value, plugins, u.options.decimal, mut ids), splits: [] }
+    }
+}
+
+pub fn EngineUnit.begin(mut u: EngineUnit, plugins: [Plugin], update: EngineUpdate) -> bool needs { Dom } {
+    let value = update.value
+    if !update.frame {
+        if value == u.data {
+            if u.initial && !u.disabled(Dom.state()) { u.prepare() }
+            return false
+        }
+        u.data = value.clone()
+        u.stop_tween()
+        let state = Dom.state()
+        if u.disabled(state) || state & 2 != 0 {
+            u.clear_container()
+            u.abort_actions(true)
+            u.waiting = false
+            u.morphing = false
+            u.initial = true
+            if u.disabled(state) {
+                u.clear_text()
+                box_text(u.root, value)
+                u.shown = value.clone()
+                u.previous.clear()
+                u.rendered.clear()
+                u.parts.clear()
+                return false
+            }
+        }
+        u.prepare()
+        if !u.initial {
+            if u.morphing { Dom.event(u.root, 2) }
+            u.morphing = true
+            u.abort_actions(false)
+            u.waiting = false
+            Dom.event(u.root, 0)
+            for p in plugins {
+                if p.tween is .Some(tween) {
+                    let frames = tween(p, u.shown, value)
+                    if !frames.is_empty() {
+                        u.work = .Some(RenderWork { phase: 1, value: value.clone(), frames: frames.clone() })
+                        return true
+                    }
+                    break
+                }
+            }
+        }
+    } else {
+        u.abort_actions(false)
+        u.waiting = false
+    }
+
+    u.work = .Some(RenderWork { value: value.clone(), cursor: update.cursor })
+    true
+}
+
+priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, cursor: Option<u64>) -> RenderWork needs { Dom } {
+    let root = u.root
+    let old: Option<ContainerSize> = if u.initial { .None } else { .Some(container_size(root)) }
+    let style = Vec.filled<f64>(8, 0.0)
+    let font: u32 = 0
+    let shaping: Option<Shaping> = .None
+    if !u.initial {
+        Dom.read(root, mut style)
+        Dom.snapshot(root)
+        if style[7] != 0.0 || u.ink != "" { font = Dom.font(root) }
+        if style[7] != 0.0 {
+            shaping = .Some(Shaping { font, ligatures: style[4] != 0.0, contextual: style[5] != 0.0 })
+        }
+    }
+    provide { Browser(root) } {
+        let result = render_segments(u, plugins, mut ids, value, cursor)
+        let (diffed, splits) = (move result.segments, move result.splits)
+        let empty = diffed.is_empty()
+        if empty { diffed.push(Segment { id: "empty", string: "​" }) }
+        let drawn: str = ""
+        for s in diffed { drawn.push(s.string) }
+        let drawn = box_spaced(drawn, value)
+        let boxed = engine_boxed(plugins, value)
+        let runs = Runs { before: [], after: [] }
+        if !boxed {
+            if u.rest != 0 { runs = stable_runs(u.previous, diffed) }
+            else {
+                let all: Vec<Vec<Segment>> = []
+                for (_, parts) in u.parts { all.push(parts.clone()) }
+                runs.after = intact_runs(all, diffed)
+            }
+        }
+        let joined = join_runs(diffed, runs.after)
+        let segments = ligate(joined.segments, shaping)
+        let work = RenderWork {
+            value: value.clone(), drawn, old, diffed: move diffed, segments: move segments,
+            parts: move joined.parts, splits: move splits, empty, boxed, old_height: style[1],
+        }
+        if old.is_some() {
+            work.clip = render_clip(u, plugins, font, style, work.segments)
+            if u.rest != 0 {
+                work.outgoing = .Some(render_read_split(u, work.splits, shaping, runs.before))
+            } else {
+                let reopened: Vec<(str, Vec<Segment>)> = []
+                for (id, parts) in u.parts {
+                    if !render_has(work.segments, id) {
+                        reopened.push((id.clone(), ligate(parts, shaping)))
+                    }
+                }
+                work.reopen = render_letters(u, reopened, style[6] != 0.0)
+            }
+        }
+        move work
+    }
+}
+
+pub fn render_has(segments: [Segment], id: str) -> bool {
+    for s in segments { if s.id == id { return true } }
+    false
+}
+
+priv fn render_split_index(splits: [(str, Vec<Segment>)], id: str) -> Option<u64> {
+    for i in 0..splits.len() { if splits[i].0 == id { return .Some(i) } }
+    .None
+}
+
+priv fn render_read_split(u: EngineUnit, splits: [(str, Vec<Segment>)], shaping: Option<Shaping>, runs: [(u64, u64)]) -> RenderSplit needs { Dom, Text } {
+    let segments: Vec<Segment> = []
+    let drawn = ligate(join_runs(u.previous, runs).segments, shaping)
+    for s in drawn {
+        if render_split_index(splits, s.id) is .Some(i) {
+            for c in splits[i].1 { segments.push(c.clone()) }
+        } else { segments.push(s.clone()) }
+    }
+    let layout = box_layout(u.rest, segments)
+    RenderSplit { segments: move segments, layout }
+}
+
+priv fn render_split(mut u: EngineUnit, plugins: [Plugin], split: RenderSplit) needs { Dom } {
+    Dom.remove(u.rest)
+    u.rest = 0
+    box_reconcile(u.root, mut u.boxes, plugins, split.segments)
+    box_fit(box_nodes(u.boxes, true), split.layout)
+    u.rendered = split.segments.clone()
+}
+
+priv fn render_letters(u: EngineUnit, splits: [(str, Vec<Segment>)], rtl: bool) -> Vec<RenderLetters> needs { Dom } {
+    let letters: Vec<RenderLetters> = []
+    if splits.is_empty() { return letters }
+    let read: Vec<u32> = []
+    let lists: Vec<u64> = []
+    for b in u.boxes {
+        if !b.exiting && b.node == b.mover {
+            if render_split_index(splits, b.segment.id) is .Some(i) {
+                read.push(b.node)
+                lists.push(i)
+            }
+        }
+    }
+    if read.is_empty() { return letters }
+    let rects = Vec.filled<f64>(4 * read.len(), 0.0)
+    let sizes = Vec.filled<f64>(2 * read.len(), 0.0)
+    Dom.rects(read, mut rects)
+    Dom.sizes(read, mut sizes)
+    for i in 0..read.len() {
+        let segments = splits[lists[i]].1
+        let ends: Vec<u32> = []
+        let at: u32 = 0
+        for s in segments {
+            at += std.text.utf16_count(s.string).to_u32()
+            ends.push(at)
+        }
+        let raw = Vec.filled<f64>(4 * ends.len() + 1, 0.0)
+        Dom.letters(read[i], ends, mut raw)
+        let width = raw[4 * ends.len()]
+        let own = rects[4 * i + 2] / (u.axes.a.abs() * sizes[2 * i] + u.axes.c.abs() * sizes[2 * i + 1])
+        let axes = Axes { a: u.axes.a * own, b: u.axes.b * own, c: u.axes.c * own, d: u.axes.d * own }
+        let rs: Vec<Option<Rect>> = []
+        for j in 0..ends.len() { rs.push(.Some(box_rect(raw, 4 * j))) }
+        letters.push(RenderLetters { node: read[i], segments: segments.clone(), layout: BoxLayout { axes, rtl, rects: move rs }, width })
+    }
+    letters
+}
+
+priv fn render_write_letters(mut u: EngineUnit, plugins: [Plugin], letters: [RenderLetters]) needs { Dom } {
+    for entry in letters {
+        let .Some(k) = box_index(u.boxes, entry.node) else { continue }
+        let out: Vec<u32> = []
+        let count: u64 = 0
+        let widths = fit(entry.layout.rects, entry.layout.axes, entry.layout.rtl)
+        let lead = 0.0
+        for s in entry.segments {
+            let b = BoxNode.make(plugins, s)
+            out.push(b.node)
+            Dom.insert(u.root, b.node, entry.node)
+            if count < widths.len() {
+                if widths[count] is .Some(w) {
+                    let end = entry.width - lead
+                    let w = if count + 1 == widths.len() && end.is_finite() { (end * 64.0 + 0.5).floor() / 64.0 } else { w }
+                    box_style(b.node, "width", "@px", [w])
+                    lead += w
+                } else { lead = std.f64.NAN }
+            }
+            u.boxes.insert(k + count, move b) ?? ()
+            count += 1
+        }
+        Dom.share_motion(entry.node, out)
+        if u.boxes.try_remove(k + count) is .Some(b) { b.remove() }
+    }
+}
+
+pub fn EngineUnit.step(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id: u32, mut dice: Dice) -> bool needs { Dom } {
+    let pending = std.mem.replace(mut u.work, .None)
+    let .Some(w) = move pending else { return false }
+    let keep = render_phase(mut u, plugins, mut ids, mut id, mut dice, mut w)
+    if keep {
+        w.phase += 1
+        u.work = .Some(move w)
+    } else {
+        if w.old.is_some() { Dom.unsnapshot(u.root) }
+    }
+    keep
+}
+
+priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id: u32, mut dice: Dice, mut w: RenderWork) -> bool needs { Dom } {
+    let root = u.root
+    match w.phase {
+        0 => {
+            w = render_read(u, plugins, mut ids, w.value, w.cursor)
+            if u.latest.is_empty() {
+                for p in plugins { u.latest.push(if p.name == "odometer" { "wheel-up" } else { "" }) }
+            }
+            for (i, kind) in ids.latest { u.latest[i] = kind.clone() }
+        }
+        1 => {
+            if !w.frames.is_empty() {
+                u.accessible()
+                u.play_tween(mut id, w.frames)
+                return false
+            }
+            if w.old.is_none() {
+                u.sync_text(w.value)
+                u.rest_text(w.drawn)
+                u.previous = w.diffed.clone()
+                u.rendered = w.diffed.clone()
+                u.parts.clear()
+                u.initial = false
+                u.shown = w.value.clone()
+                box_style(root, "width", "")
+                box_style(root, "height", "")
+                return w.boxed
+            }
+            if w.clip.ink_top != u.ink_top && w.clip.ink_top.is_some() {
+                box_style(root, "--ui-morph-ink-top", "@em", [w.clip.ink_top ?? 0.0])
+                u.ink_top = w.clip.ink_top
+            }
+            if w.clip.ink_bottom != u.ink_bottom && w.clip.ink_bottom.is_some() {
+                box_style(root, "--ui-morph-ink-bottom", "@em", [w.clip.ink_bottom ?? 0.0])
+                u.ink_bottom = w.clip.ink_bottom
+            }
+            if w.outgoing is .Some(split) { render_split(mut u, plugins, split) }
+            else { render_write_letters(mut u, plugins, w.reopen) }
+        }
+        2 => {
+            if w.old.is_none() {
+                provide { Browser(root) } { w.outgoing = .Some(render_read_split(u, [], .None, [])) }
+            } else if w.outgoing.is_none() && !w.splits.is_empty() {
+                let style = Vec.filled<f64>(8, 0.0)
+                Dom.read(root, mut style)
+                w.letters = render_letters(u, w.splits, style[6] != 0.0)
+            }
+        }
+        3 => {
+            if w.old.is_none() {
+                if w.outgoing is .Some(split) { render_split(mut u, plugins, split) }
+                return false
+            }
+            render_write_letters(mut u, plugins, w.letters)
+            u.sync_text(w.value)
+            w.twin = box_rest(w.drawn)
+            box_style(w.twin, "position", "absolute")
+            box_style(w.twin, "left", "0")
+            box_style(w.twin, "top", "0")
+            box_style(w.twin, "visibility", "hidden")
+            Dom.insert(root, w.twin, 0)
+        }
+        4 => { render_before(mut u, plugins, mut w) }
+        5 => { render_reconcile(mut u, plugins, mut w) }
+        6 => {
+            w.current = box_measure(root, u.boxes, box_nodes(u.boxes, false), u.axes)
+            if !w.lingering.is_empty() {
+                w.linger_now = box_measure(root, u.boxes, w.lingering, u.axes)
+            }
+            let lines: f64 = 1.0
+            for s in w.segments { if s.string == "\n" { lines += 1.0 } }
+            if w.old_height > 0.0 { w.height = w.old_height }
+            else {
+                let style = Vec.filled<f64>(8, 0.0)
+                Dom.read(root, mut style)
+                w.height = if style[3] > 0.0 { style[3] / lines } else { 20.0 }
+            }
+        }
+        7 => { if w.old is .Some(size) { box_style(root, "width", "@px", [size.w]) } }
+        8 => { gesture_read(u, plugins, mut w) }
+        9 => {
+            box_style(root, "width", "")
+            gesture_write(mut u, plugins, mut id, mut dice, mut w)
+            if !w.lingering.is_empty() && w.lingers > 0.0 {
+                let token = u.job(mut id, 0, .CloseUp)
+                Dom.after(w.lingers, token)
+            }
+            u.previous = std.mem.replace(mut w.diffed, [])
+            u.rendered = std.mem.replace(mut w.segments, [])
+            u.parts = std.mem.replace(mut w.parts, [])
+            u.shown = w.value.clone()
+            if w.old is .Some(size) {
+                if w.empty { u.hold_size(mut id, size) }
+                else {
+                    w.resize = u.release_size(size)
+                    if w.resize.is_some() { return true }
+                }
+            }
+            u.settle(mut id)
+            return false
+        }
+        10 => { w.size = .Some(container_size(root)) }
+        11 => {
+            if w.size is .Some(size) {
+                if std.mem.replace(mut w.resize, .None) is .Some(resize) { u.resize(mut id, move resize, size) }
+            }
+            u.settle(mut id)
+            return false
+        }
+        _ => { return false }
+    }
+    true
+}
+
+priv fn render_before(mut u: EngineUnit, plugins: [Plugin], mut w: RenderWork) needs { Dom } {
+    let target = box_layout(w.twin, w.segments)
+    u.axes = target.axes
+    w.target = .Some(move target)
+    w.before = box_measure(u.root, u.boxes, box_nodes(u.boxes, false), u.axes)
+    let stays: Vec<bool> = []
+    for b in u.boxes {
+        if !b.exiting {
+            w.flow.push(b.node)
+            w.old_ids.push(b.segment.id.clone())
+            let kept = render_has(w.segments, b.segment.id)
+            stays.push(kept)
+            if !kept { w.exits.push(b.node) }
+        }
+        if b.lingering { w.lingered.push(b.node) }
+    }
+    for i in 0..w.flow.len() {
+        if !stays[i] {
+            let at = nearest(i, stays, false)
+            w.anchors.push(if at is .Some(k) { .Some(w.old_ids[k].clone()) } else { .None })
+        }
+    }
+    for p in plugins { w.lingers = std.num.max(w.lingers, p.linger * u.options.duration) }
+    if w.lingers <= 0.0 { w.detached = box_detached(u.root, w.exits) }
+    w.lingered_at = box_detached(u.root, w.lingered)
+    w.was = u.rendered.clone()
+    w.leaving = gesture_claim(u, plugins, w.flow, w.exits, GestureSide.Exit)
+}
+
+priv fn render_reconcile(mut u: EngineUnit, plugins: [Plugin], mut w: RenderWork) needs { Dom } {
+    Dom.remove(w.twin)
+    render_collapse(mut u, w.lingered, w.lingered_at, true)
+    if w.lingers <= 0.0 { box_detach(mut u.boxes, w.exits, w.detached, true) }
+    else {
+        for n in w.exits {
+            if box_index(u.boxes, n) is .Some(i) {
+                u.boxes[i].exiting = true
+                u.boxes[i].lingering = true
+                box_attr(n, "ui-morph-exiting")
+                box_attr(n, "ui-morph-lingering")
+                w.lingering.push(n)
+            }
+        }
+    }
+    box_reconcile(u.root, mut u.boxes, plugins, w.segments)
+    if w.target is .Some(target) { box_fit(box_nodes(u.boxes, true), target) }
+}
+
+priv fn render_collapse(mut u: EngineUnit, nodes: [u32], detached: [f64], hurry: bool) needs { Dom } {
+    if nodes.is_empty() { return }
+    box_detach(mut u.boxes, nodes, detached, false)
+    for n in nodes {
+        if box_index(u.boxes, n) is .Some(i) {
+            u.boxes[i].lingering = false
+            box_no_attr(n, "ui-morph-lingering")
+            if u.boxes[i].spent { u.leave(n) }
+            else if hurry { Dom.hurry(n, u.options.duration * 0.3) }
+        }
+    }
+}
+
+pub fn EngineUnit.close_up(mut u: EngineUnit, mut id: u32) needs { Dom } {
+    let lingering: Vec<u32> = []
+    for b in u.boxes { if b.lingering { lingering.push(b.node) } }
+    if lingering.is_empty() { return }
+    Dom.snapshot(u.root)
+    let stay = box_nodes(u.boxes, false)
+    let before = box_measure(u.root, u.boxes, stay, u.axes)
+    let old = container_size(u.root)
+    let at = box_detached(u.root, lingering)
+    render_collapse(mut u, lingering, at, false)
+    let after = box_measure(u.root, u.boxes, stay, u.axes)
+    for i in 0..stay.len() {
+        let delta = box_delta(before, after, before[i].id)
+        if delta.x == 0.0 && delta.y == 0.0 { continue }
+        if box_index(u.boxes, stay[i]) is .Some(k) {
+            let b = u.boxes[k].clone()
+            let motion = slide(delta, before[i].pose, false, u.options.duration, u.options.ease)
+            u.apply(mut id, b, Ctx {}, motion, ActionApply {})
+        }
+    }
+    if u.release_size(old) is .Some(resize) {
+        let size = container_size(u.root)
+        u.resize(mut id, move resize, size)
+    }
+    Dom.unsnapshot(u.root)
+}
