@@ -260,14 +260,6 @@ a.ui-panel:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2p
 .ui-stats > div + div { border-left: 1px solid var(--ui-border); }
 .ui-stats dd { height: 36px; margin: 4px 0 0; font: 500 28px/36px var(--ui-font-mono); white-space: nowrap; }
 
-/* A digit of `live_stats` that changed: the new one rolls in from above, and the old one out below. */
-.ui-roll { display: inline-block; white-space: pre; }
-.ui-roll__place { display: inline-grid; clip-path: inset(0 -0.1em); }
-.ui-roll__place > span { grid-area: 1 / 1; animation: ui-roll-in 500ms cubic-bezier(0.19, 1, 0.22, 1) backwards; }
-.ui-roll__place > .ui-roll__old { animation: ui-roll-out 500ms cubic-bezier(0.19, 1, 0.22, 1) forwards; }
-@keyframes ui-roll-in { from { translate: 0 -100%; opacity: 0; } }
-@keyframes ui-roll-out { to { translate: 0 100%; opacity: 0; } }
-
 /* Docs side navigation: "[ ]" before each page, "[-]" on the current one. */
 .ui-sidenav { font: 400 14px/20px var(--ui-font-mono); }
 .ui-sidenav ul { margin: 0; padding: 0; list-style: none; }
@@ -289,11 +281,7 @@ a.ui-panel:focus-visible { outline: 2px solid var(--ui-ring); outline-offset: 2p
   .ui-stats .ui-label { font-size: 10px; letter-spacing: 0.1em; }
   .ui-stats dd { height: 24px; font-size: 18px; line-height: 24px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  a.ui-panel, .ui-sidenav a { transition: none; }
-  .ui-roll__place > span { animation: none; }
-  .ui-roll__place > .ui-roll__old { display: none; }
-}
+@media (prefers-reduced-motion: reduce) { a.ui-panel, .ui-sidenav a { transition: none; } }
 
 /* The <picture> itself takes no space, so a site styles only the <img>. */
 .ui-image { display: contents; }

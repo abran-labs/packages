@@ -74,11 +74,3 @@ test "the way to a submenu is the wedge from where the pointer left its row" {
     assert on_the_way(260.0, 120.0, left, 200.0, 135.0)
     assert !on_the_way(260.0, 120.0, left, 280.0, 120.0)
 }
-
-test "live stats only take a full set of new values" {
-    let s = LiveStatsState { p: LiveStatsProps { labels: ["Visits", "Playing"], values: ["55.6M", "276"], url: "" } }
-    for text in ["", "55.6M", "55.6M\n276\n", "1\n2\n3", "<html>\n\n</html>"] { s.take(text) }
-    assert s.turn == 0
-    s.take("55.7M\n276\n")
-    assert s.p.values == ["55.7M", "276"] && s.old == ["55.6M", "276"] && s.turn == 1
-}
