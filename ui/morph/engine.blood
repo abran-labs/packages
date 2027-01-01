@@ -384,8 +384,9 @@ priv fn EngineUnit.check_settle(mut u: EngineUnit, mut id: u32) needs { Dom } {
     u.waiting = false
     let token = u.job(mut id, 0, .Settle)
     if Dom.idle(u.root, true, token) { return }
-    if u.container.is_some() { Dom.frame(token); return }
     let _ = u.take_job(token)
+    // The size transition already has a wake, including when it is held without an animation.
+    if u.container.is_some() { u.waiting = true; return }
     if !engine_boxed(u.options.plugins(), u.shown) { u.rest_text(u.shown.clone()) }
     if u.morphing && !u.tweening {
         u.morphing = false

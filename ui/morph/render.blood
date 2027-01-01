@@ -7,7 +7,6 @@ pub struct RenderWork {
     pub drawn: str = ""
     pub frames: Vec<Step> = []
     pub old: Option<ContainerSize> = .None
-    pub shaping: Option<Shaping> = .None
     pub diffed: Vec<Segment> = []
     pub segments: Vec<Segment> = []
     pub parts: Vec<(str, Vec<Segment>)> = []
@@ -197,7 +196,7 @@ priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, 
         let joined = join_runs(diffed, runs.after)
         let segments = ligate(joined.segments, shaping)
         let work = RenderWork {
-            value: value.clone(), drawn, old, shaping, diffed: move diffed, segments: move segments,
+            value: value.clone(), drawn, old, diffed: move diffed, segments: move segments,
             parts: move joined.parts, splits: move splits, empty, boxed, old_height: style[1],
         }
         if old.is_some() {
