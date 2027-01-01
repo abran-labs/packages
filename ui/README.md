@@ -7,7 +7,7 @@
 ## Install
 
 ```sh
-blood pkg add github:abran-labs/packages@ui-v0.0.5 --path ui --name abran.ui
+blood pkg add github:abran-labs/packages@ui-v0.0.6 --path ui --name abran.ui
 blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web
 blood pkg add github:anomalyco/blood-web@7fa7b4e35525c610d31d289cbc2b05f0baa4982f --path pkg/web/build --name web.build --caps .Fs --caps .Stdio
 ```
@@ -51,6 +51,15 @@ blood run site.main
 Give every page the same header, stylesheets and scripts, so links switch pages without a reload.
 
 [`gallery`](gallery) is a full site with every part in use.
+
+## Logo and name
+
+Give the header a `brand` to show your logo and name in the left corner. It links to your home page, or to `href`.
+
+```blood
+brand: .Some(abran.ui.Brand { name: "Arisuna", logo: web.Html.trusted("<svg ...>") })  // an SVG, in the text colour
+brand: .Some(abran.ui.Brand { name: "Arisuna", image: "/logo.png" })                   // any picture
+```
 
 ## Themes
 
