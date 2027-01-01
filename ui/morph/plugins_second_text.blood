@@ -1,0 +1,228 @@
+namespace abran.ui.morph
+
+pub fn roll(direction: str = "up") -> Plugin {
+    Plugin {
+        name: "roll", words: [direction.clone()], whole: .Some(roll_whole),
+        kinds: [("face", Hooks { enter: .Some(roll_enter), exit: .Some(roll_exit) })],
+        ..classic()
+    }
+}
+
+priv fn roll_whole(p: Plugin, value: str, previous: [Segment], mut ids: Ids) -> Option<Vec<Segment>> {
+    if value.is_empty() { return .Some([]) }
+    .Some([Segment { id: ids.mint(), string: value.clone(), kind: "face" }])
+}
+
+priv fn roll_face(turn: f64, opacity: Option<f64>) -> Frame {
+    let props: Vec<(str, Css)> = [
+        second_transform("perspective(12em) rotateX(@deg)", [turn]),
+        second_text("transformOrigin", "50% 50% -0.6em"),
+    ]
+    if opacity is .Some(a) { props.push(second_alpha(a)) }
+    second_frame(props)
+}
+
+priv fn roll_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let turn = if p.words[0] == "up" { -90.0 } else { 90.0 }
+    second_play(Play {
+        frames: [
+            roll_face(turn, .Some(0.0)), second_frame([second_alpha(1.0)], .Some(0.4)), roll_face(0.0, .None),
+        ],
+        duration: c.duration, easing: c.ease.clone(), fill: .Backwards,
+    })
+}
+
+priv fn roll_exit(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let turn = if p.words[0] == "up" { 90.0 } else { -90.0 }
+    second_play(Play {
+        frames: [
+            roll_face(0.0, .None), second_frame([second_alpha(1.0)], .Some(0.6)), roll_face(turn, .Some(0.0)),
+        ],
+        duration: c.duration, easing: c.ease.clone(), fill: .Both,
+    })
+}
+
+/// A nonempty `separator` keys rows by the text before its first occurrence.
+/// With no separator (or no match), the whole row is its key.
+pub fn rows(separator: str = "") -> Plugin {
+    Plugin {
+        name: "rows", words: [separator.clone()], whole: .Some(rows_whole),
+        kinds: [("row", Hooks { persist: .Some(rows_persist) })],
+        ..classic()
+    }
+}
+
+priv fn rows_key(line: str, separator: str) -> str {
+    if separator.is_empty() { return line.clone() }
+    let stop = line.find(separator) ?? line.len()
+    line[0..stop].clone()
+}
+
+priv fn rows_whole(p: Plugin, value: str, previous: [Segment], mut ids: Ids) -> Option<Vec<Segment>> {
+    let was = Map.new<str, str>()
+    let breaks: Vec<str> = []
+    let separator = p.words[0]
+    for s in previous {
+        if s.kind == "row" { was.insert(rows_key(s.string, separator), s.id.clone()) }
+        if s.string == "\n" { breaks.push(s.id.clone()) }
+    }
+    let lines = morph_split_ascii(value, '\n')
+    let out = Vec.with_capacity<Segment>(2 * lines.len() - 1)
+    for i in 0..lines.len() {
+        if i > 0 {
+            let id = if i <= breaks.len() { breaks[i - 1].clone() } else { ids.mint() }
+            out.push(Segment { id, string: "\n" })
+        }
+        let kept = was.remove(rows_key(lines[i], separator))
+        let id = if kept is .Some(k) { k } else { ids.mint() }
+        out.push(Segment { id, string: lines[i].clone(), kind: "row" })
+    }
+    .Some(out)
+}
+
+priv fn rows_persist(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let at = second_xy(c)
+    let acts: Vec<Act> = [.Play(Play {
+        frames: [
+            second_frame([second_transform("translate(@px, @px)", [at.x, at.y])]),
+            second_frame([second_transform("none")]),
+        ],
+        duration: c.duration, easing: c.ease.clone(), fill: .Backwards,
+    })]
+    if c.was is .Some(was) && was != c.text {
+        acts.push(.Play(Play {
+            target: .Mover, frames: [second_frame([second_alpha(0.35)]), second_frame([second_alpha(1.0)])],
+            duration: c.duration / 2.0, delay: c.duration / 2.0, fill: .Backwards,
+        }))
+    }
+    Motion { acts }
+}
+
+pub fn tokens() -> Plugin {
+    Plugin { name: "tokens", claim: .Some(tokens_claim), segment: .Some(tokens_segment), affinity: .Some(tokens_affinity) }
+}
+
+priv fn tokens_upper(b: u8) -> bool { b >= 'A' && b <= 'Z' }
+priv fn tokens_lower(b: u8) -> bool { b >= 'a' && b <= 'z' }
+priv fn tokens_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+priv fn tokens_word_byte(b: u8) -> bool { tokens_upper(b) || tokens_lower(b) || tokens_digit(b) || b == '_' }
+
+priv fn tokens_claim(word: str) -> bool {
+    for i in 0..word.len() {
+        let b = word.byte(i)
+        if b == '_' || b == '/' { return true }
+        if i > 0 {
+            let a = word.byte(i - 1)
+            if (tokens_lower(a) || tokens_digit(a)) && tokens_upper(b) { return true }
+            if (b == '.' || b == ':' || b == '-') && tokens_word_byte(a) &&
+                i + 1 < word.len() && tokens_word_byte(word.byte(i + 1)) { return true }
+        }
+    }
+    false
+}
+
+priv fn tokens_split(word: str) -> Vec<str> {
+    if word.is_empty() { return [""] }
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < word.len() {
+        let b = word.byte(at)
+        let end = at + 1
+        if tokens_upper(b) {
+            while end < word.len() && tokens_upper(word.byte(end)) { end += 1 }
+            if end < word.len() && tokens_lower(word.byte(end)) {
+                // Keep the last capital of an acronym with the lowercase run that follows.
+                if end - at > 1 { end -= 1 } else {
+                    while end < word.len() && tokens_lower(word.byte(end)) { end += 1 }
+                }
+            }
+        } else if tokens_lower(b) {
+            while end < word.len() && tokens_lower(word.byte(end)) { end += 1 }
+        } else if tokens_digit(b) {
+            while end < word.len() && tokens_digit(word.byte(end)) { end += 1 }
+        } else {
+            // Unlike a JS regex without /u, a Blood str cannot hold half a surrogate pair.
+            end = at + std.text.decode_char(word, at).len
+        }
+        out.push(word[at..end].clone())
+        at = end
+    }
+    out
+}
+
+priv fn tokens_segment(p: Plugin, c: SegmentCtx, mut ids: Ids) -> Vec<Segment> {
+    let previous = c.previous ?? []
+    let next = tokens_split(c.word)
+    let out = Vec.with_capacity<Segment>(next.len())
+    let from: u64 = 0
+    for token in next {
+        let id: Option<str> = .None
+        for at in from..previous.len() {
+            if previous[at].string == token {
+                id = .Some(previous[at].id.clone())
+                from = at + 1
+                break
+            }
+        }
+        let chosen = if id is .Some(kept) { kept } else { ids.mint(.Some(token.clone())) }
+        out.push(Segment { id: chosen, string: token.clone() })
+    }
+    out
+}
+
+priv fn tokens_affinity(a: str, b: str) -> Option<f64> {
+    if !tokens_claim(a) || !tokens_claim(b) { return .None }
+    let old = tokens_split(a)
+    let next = tokens_split(b)
+    let from: u64 = 0
+    let matched: u64 = 0
+    for token in next {
+        for at in from..old.len() {
+            if old[at] == token {
+                from = at + 1
+                matched += 1
+                break
+            }
+        }
+    }
+    .Some(matched.to_f64() / std.num.max(old.len(), next.len()).to_f64())
+}
+
+pub fn trend(up: str = "#4ade80", down: str = "#ff6b6b") -> Plugin {
+    Plugin {
+        name: "trend", words: [up.clone(), down.clone()],
+        decorate: [("*", Hooks { enter: .Some(trend_enter) })],
+        ..classic()
+    }
+}
+
+priv fn trend_figure(text: str) -> f64 {
+    let digits = std.bytes.Bytes.new()
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if tokens_digit(b) || b == '.' || b == '-' { digits.push_byte(b) }
+    }
+    morph_decimal(digits.view_of()) ?? std.f64.NAN
+}
+
+priv fn trend_enter(p: Plugin, c: Ctx, mut d: Dice) -> Motion {
+    let a = trend_figure(c.old_value)
+    let b = trend_figure(c.new_value)
+    if std.f64.is_nan(a) || std.f64.is_nan(b) || a == b { return Motion {} }
+    let color = p.words[if b > a { 0 } else { 1 }]
+    if color.is_empty() { return Motion {} }
+    second_play(Play {
+        frames: [second_frame([second_text("color", color)], .Some(0.0))],
+        duration: c.duration * 2.5, easing: "ease-in", carry: false,
+    })
+}
+
+pub fn words() -> Plugin {
+    Plugin { name: "words", claim: .Some(words_claim), segment: .Some(words_segment) }
+}
+
+priv fn words_claim(word: str) -> bool { true }
+
+priv fn words_segment(p: Plugin, c: SegmentCtx, mut ids: Ids) -> Vec<Segment> {
+    [Segment { id: ids.mint(.Some(c.word.clone())), string: c.word.clone() }]
+}

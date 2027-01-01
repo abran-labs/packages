@@ -1,0 +1,329 @@
+namespace abran.ui.morph
+
+/// Glitch takes two consecutive color args; lookalike takes one list of families separated by newlines
+/// (empty means no families). Mask takes a named side or "auto", not a callback; flags are "1" or "0".
+pub fn first_plugin(name: str, args: [str]) -> Option<Plugin> {
+    match name {
+        "blur" => .Some(blur(args)),
+        "caseless" => .Some(caseless()),
+        "countup" => .Some(countup(args)),
+        "dissolve" => .Some(dissolve(args)),
+        "flap" => .Some(flap(args)),
+        "glitch" => .Some(glitch(args)),
+        "inflate" => .Some(inflate(args)),
+        "lookalike" => .Some(lookalike(args)),
+        "mask" => .Some(mask(args)),
+        "neon" => .Some(neon(args)),
+        "odometer" => .Some(odometer(args)),
+        "redline" => .Some(redline(args)),
+        "reveal" => .Some(reveal(args)),
+        _ => .None,
+    }
+}
+
+priv fn first_word(args: [str], i: u64, default: str) -> str {
+    if i < args.len() { args[i].clone() } else { default.clone() }
+}
+
+priv fn first_number(args: [str], i: u64, default: f64) -> f64 {
+    if i < args.len() { morph_decimal(args[i]) ?? default } else { default }
+}
+
+priv fn first_yes(word: str) -> bool { true }
+priv fn first_affinity(a: str, b: str) -> Option<f64> { .Some(1.0) }
+
+priv fn first_text(name: str, value: str) -> (str, Css) { (name.clone(), Css { text: value.clone() }) }
+priv fn first_css(name: str, value: str, move args: Vec<f64>) -> (str, Css) {
+    (name.clone(), Css { text: value.clone(), args })
+}
+priv fn first_opacity(value: f64) -> (str, Css) { first_css("opacity", "@", [value]) }
+priv fn first_translate(x: f64, y: f64) -> (str, Css) { first_css("transform", "translate(@px, @px)", [x, y]) }
+priv fn first_none() -> (str, Css) { first_text("transform", "none") }
+priv fn first_frame(move props: Vec<(str, Css)>) -> Frame { Frame { props } }
+
+priv fn first_position(c: Ctx) -> Point {
+    let from = c.from ?? Pose {}
+    Point { x: c.delta.x + from.tx, y: c.delta.y + from.ty }
+}
+
+priv fn first_slide(c: Ctx, carry: bool, ease: str) -> Option<Act> {
+    let xy = first_position(c)
+    if xy.x == 0.0 && xy.y == 0.0 { return .None }
+    .Some(.Play(Play {
+        frames: [first_frame([first_translate(xy.x, xy.y)]), first_frame([first_none()])],
+        duration: c.duration, easing: ease.clone(), fill: .Backwards, carry,
+    }))
+}
+
+priv fn first_stagger(index: u64, count: u64, stagger: f64, cap: f64) -> f64 {
+    index.to_f64() * std.num.min(stagger, cap / std.num.max(1.0, count.to_f64() - 1.0))
+}
+
+priv fn first_own() -> Motion { Motion { wait: .Own } }
+
+priv fn blur(args: [str]) -> Plugin {
+    Plugin {
+        name: "blur", words: [first_word(args, 0, "0.1em"), first_word(args, 1, "0.35em")],
+        numbers: [first_number(args, 2, 0.15)],
+        spring: .Some(Spring { stiffness: 265.0, damping: 32.6 }), letters: true, max_shift: .Some(3),
+        runs: .Some(0), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(blur_enter), exit: .Some(blur_exit) })],
+        ..classic()
+    }
+}
+
+priv fn blur_away(p: Plugin, x: f64, y: f64, side: str) -> Vec<(str, Css)> {
+    let rise = p.words[1]
+    let amount = p.words[0]
+    [
+        first_css("transform", "translate(@px, calc(@px $side $rise))", [x, y]),
+        first_text("filter", "blur($amount)"),
+        first_opacity(0.0),
+    ]
+}
+
+priv fn blur_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let from = c.from ?? Pose {}
+    Motion { acts: [.Play(Play {
+        frames: [
+            first_frame(blur_away(p, from.tx, c.delta.y + from.ty, "+")),
+            first_frame([first_none(), first_text("filter", "none"), first_opacity(1.0)]),
+        ],
+        duration: c.duration, delay: first_stagger(c.index, c.arriving, p.numbers[0], 0.3) * c.duration,
+        easing: c.ease.clone(), fill: .Backwards,
+    })] }
+}
+
+priv fn blur_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    Motion { acts: [.Play(Play {
+        frames: [Frame { props: blur_away(p, 0.0, c.delta.y, "-"), offset: .Some(1.0) }],
+        duration: c.duration, delay: first_stagger(c.index, c.leaving, p.numbers[0], 0.3) * c.duration,
+        easing: c.ease.clone(), fill: .Both,
+    })] }
+}
+
+priv fn caseless() -> Plugin {
+    Plugin {
+        name: "caseless", fold: .Some(caseless_fold), affinity: .Some(caseless_affinity),
+        animate: [("text", Hooks { persist: .Some(caseless_persist) })],
+        ..classic()
+    }
+}
+
+priv fn caseless_affinity(a: str, b: str) -> Option<f64> {
+    if caseless_fold(a) == caseless_fold(b) { return .Some(1.0) }
+    if classic().affinity is .Some(affinity) { return affinity(a, b) }
+    .None
+}
+
+priv fn caseless_persist(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let xy = first_position(c)
+    let changed = if c.was is .Some(was) { was != c.text } else { false }
+    if xy.x == 0.0 && xy.y == 0.0 && !changed { return first_own() }
+    let start = if changed {
+        first_frame([first_css("transform", "translate(@px, @px) scale(0.7)", [xy.x, xy.y]), first_opacity(0.4)])
+    } else {
+        first_frame([first_translate(xy.x, xy.y)])
+    }
+    Motion { acts: [.Play(Play {
+        frames: [start, first_frame([first_none(), first_opacity(1.0)])],
+        duration: c.duration, easing: c.ease.clone(), fill: .Backwards,
+    })] }
+}
+
+priv fn dissolve(args: [str]) -> Plugin {
+    Plugin {
+        name: "dissolve", numbers: [first_number(args, 0, 0.3)], letters: true,
+        runs: .Some(0), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(dissolve_enter), exit: .Some(dissolve_exit) })],
+        ..classic()
+    }
+}
+
+priv fn dissolve_screen(size: f64) -> Vec<(str, Css)> {
+    [
+        first_text("maskImage", "radial-gradient(circle, #000 0.05em, transparent 0.065em)"),
+        first_css("maskSize", "@em @em", [size, size]),
+    ]
+}
+
+priv fn dissolve_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let xy = first_position(c)
+    let start = dissolve_screen(p.numbers[0])
+    start.push(first_translate(xy.x, xy.y))
+    start.push(first_opacity(0.0))
+    let end = dissolve_screen(0.07)
+    end.push(first_none())
+    end.push(first_opacity(1.0))
+    Motion { acts: [.Play(Play {
+        frames: [first_frame(move start), first_frame(move end)],
+        duration: c.duration, easing: "ease-out", fill: .Backwards,
+    })] }
+}
+
+priv fn dissolve_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let start = dissolve_screen(0.07)
+    start.push(first_opacity(1.0))
+    let end = dissolve_screen(p.numbers[0])
+    end.push(first_translate(c.delta.x, c.delta.y))
+    end.push(first_opacity(0.0))
+    Motion { acts: [.Play(Play {
+        frames: [first_frame(move start), first_frame(move end)],
+        duration: c.duration * 0.6, easing: "ease-in", fill: .Both,
+    })] }
+}
+
+priv fn glitch(args: [str]) -> Plugin {
+    Plugin {
+        name: "glitch", words: [first_word(args, 0, "#ff2a6d"), first_word(args, 1, "#05d9e8")],
+        numbers: [first_number(args, 2, 7.0)],
+        runs: .Some(0), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(glitch_enter), exit: .Some(glitch_exit) })],
+        ..classic()
+    }
+}
+
+priv fn glitch_random(mut dice: Dice, low: f64, high: f64) -> f64 {
+    low + dice.roll() * (high - low)
+}
+
+priv fn glitch_frames(p: Plugin, x: f64, y: f64, leaving: bool, mut dice: Dice) -> Vec<Frame> {
+    let cuts = p.numbers[0]
+    let a = p.words[0]
+    let b = p.words[1]
+    let frames: Vec<Frame> = []
+    if !std.f64.is_finite(cuts) || cuts < 0.0 { return frames }
+    for i in 0..(cuts + 1.0).to_u64() {
+        if i.to_f64() == cuts {
+            frames.push(first_frame([
+                first_text("clipPath", "inset(0% 0% 0% 0%)"),
+                if leaving { first_translate(x, y) } else { first_none() },
+                first_text("textShadow", "0em 0 $a, 0em 0 $b"),
+                first_opacity(if leaving { 0.0 } else { 1.0 }),
+            ]))
+        } else {
+            let left = 1.0 - i.to_f64() / cuts
+            let top = glitch_random(mut dice, 0.0, 70.0)
+            let split = glitch_random(mut dice, 0.03, 0.09) * left
+            let bottom = glitch_random(mut dice, 0.0, 90.0 - top)
+            let shove = glitch_random(mut dice, -0.12, 0.12) * left
+            let skew = glitch_random(mut dice, -12.0, 12.0) * left
+            let opacity = if leaving && dice.roll() < 0.3 { 0.4 } else { 1.0 }
+            let progress = if leaving { 1.0 - left } else { left }
+            frames.push(Frame {
+                props: [
+                    first_css("clipPath", "inset(@% 0% @% 0%)", [top, bottom]),
+                    first_css("transform", "translate(calc(@px + @em), @px) skewX(@deg)", [x * progress, shove, y * progress, skew]),
+                    first_css("textShadow", "@em 0 $a, @em 0 $b", [split, -split]),
+                    first_opacity(opacity),
+                ],
+                easing: "steps(1, end)",
+            })
+        }
+    }
+    frames
+}
+
+priv fn glitch_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let xy = first_position(c)
+    Motion { acts: [.Play(Play {
+        frames: glitch_frames(p, xy.x, xy.y, false, mut dice), duration: c.duration * 0.8, fill: .Backwards,
+    })] }
+}
+
+priv fn glitch_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    Motion { acts: [.Play(Play {
+        frames: glitch_frames(p, c.delta.x, c.delta.y, true, mut dice), duration: c.duration * 0.45, fill: .Both,
+    })] }
+}
+
+priv fn inflate(args: [str]) -> Plugin {
+    Plugin {
+        name: "inflate", numbers: [first_number(args, 0, 0.2), first_number(args, 1, 0.1)], letters: true,
+        runs: .Some(0), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(inflate_enter), exit: .Some(inflate_exit) })],
+        ..classic()
+    }
+}
+
+priv fn inflate_swell(p: Plugin, at: f64) -> Frame {
+    Frame { props: [first_css("scale", "@", [1.0 + p.numbers[0]]), first_opacity(1.0)], offset: .Some(at) }
+}
+
+priv fn inflate_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let xy = first_position(c)
+    Motion { acts: [.Play(Play {
+        frames: [
+            first_frame([first_translate(xy.x, xy.y), first_text("scale", "0"), first_opacity(0.0)]),
+            inflate_swell(p, 0.6),
+            first_frame([first_none(), first_text("scale", "1")]),
+        ],
+        duration: c.duration, delay: first_stagger(c.index, c.arriving, p.numbers[1], 0.3) * c.duration,
+        easing: "cubic-bezier(0.3, 0.7, 0.4, 1)", fill: .Backwards,
+    })] }
+}
+
+priv fn inflate_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    Motion { acts: [.Play(Play {
+        frames: [
+            Frame { props: [first_text("scale", "1")], offset: .Some(0.0) },
+            inflate_swell(p, 0.4),
+            Frame {
+                props: [first_translate(c.delta.x, c.delta.y), first_text("scale", "0"), first_opacity(0.0)],
+                offset: .Some(1.0),
+            },
+        ],
+        duration: c.duration * 0.5, easing: "ease-in", fill: .Both,
+    })] }
+}
+
+priv fn neon(args: [str]) -> Plugin {
+    Plugin {
+        name: "neon", words: [first_word(args, 0, "currentColor")],
+        runs: .Some(0), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(neon_enter), exit: .Some(neon_exit) })],
+        ..classic()
+    }
+}
+
+priv fn neon_frame(p: Plugin, opacity: f64, glow: f64, easing: str) -> Frame {
+    let color = p.words[0]
+    Frame {
+        props: [
+            first_opacity(opacity),
+            if glow > 0.0 {
+                first_css("textShadow", "0 0 @em $color, 0 0 @em $color", [0.1 * glow, 0.4 * glow])
+            } else {
+                first_text("textShadow", "none")
+            },
+        ],
+        easing: easing.clone(),
+    }
+}
+
+priv fn neon_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let frames: Vec<Frame> = []
+    for opacity in [0.0f64, 0.7, 0.1, 0.9, 0.9, 0.2, 1.0] {
+        frames.push(neon_frame(p, opacity, opacity, "steps(1, end)"))
+    }
+    frames.push(neon_frame(p, 1.0, 0.0, ""))
+    let acts: Vec<Act> = [.Play(Play {
+        frames, duration: c.duration * 1.6, delay: (c.index % 3).to_f64() * c.duration * 0.08, fill: .Backwards,
+    })]
+    if first_slide(c, true, "ease-out") is .Some(slide) { acts.push(move slide) }
+    Motion { acts }
+}
+
+priv fn neon_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let end = neon_frame(p, 0.0, 0.0, "")
+    end.props.push(first_translate(c.delta.x, c.delta.y))
+    Motion { acts: [.Play(Play {
+        frames: [
+            neon_frame(p, 1.0, 1.0, "steps(1, end)"),
+            neon_frame(p, 0.3, 0.3, "steps(1, end)"),
+            neon_frame(p, 0.8, 0.8, ""),
+            move end,
+        ],
+        duration: c.duration * 0.5, fill: .Both,
+    })] }
+}

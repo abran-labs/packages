@@ -147,3 +147,73 @@
   font-size: 14px;
   line-height: 1.6;
 }
+
+.g-morph {
+  display: grid;
+  gap: 16px;
+}
+
+.g-morph__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 1px;
+  padding: 1px;
+  background: var(--ui-border);
+}
+
+.g-morph__card {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 100px;
+  padding: 16px;
+  background: var(--ui-background);
+}
+
+@media (max-width: 599px) {
+  .g-morph__card:last-child { grid-column: 1 / -1; }
+}
+
+.g-morph__card h4 {
+  margin: 0;
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.g-morph__number {
+  font: 600 24px / 1.25 var(--ui-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.g-morph__name { font-weight: 600; }
+.g-morph__rows { line-height: 1.45; }
+
+.g-morph__playground {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+}
+
+.g-morph__picker {
+  min-width: 96px;
+  height: 28px;
+  padding-inline: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font: inherit;
+}
+
+.g-morph__preview {
+  display: grid;
+  place-items: center;
+  min-height: 100px;
+  color: var(--ui-foreground);
+  font-size: clamp(20px, 4.8vw, 32px);
+  font-weight: 650;
+  line-height: 1.3;
+}

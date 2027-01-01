@@ -1,0 +1,12 @@
+namespace abran.ui.morph
+
+test "render: only in-flow visible boxes can anchor an exit" {
+    let boxes: Vec<BoxNode> = [
+        BoxNode { node: 1, mover: 1, segment: Segment { id: "rest", string: "same" } },
+        BoxNode { node: 2, mover: 2, segment: Segment { id: "exit", string: "gone" }, exiting: true },
+        BoxNode { node: 3, mover: 3, segment: Segment { id: "break", string: "\n" } },
+        BoxNode { node: 4, mover: 4, segment: Segment { id: "other", string: "same" } },
+    ]
+    let anchors: Vec<Option<str>> = [.None, .Some("exit"), .Some("rest"), .Some("rest"), .Some("break"), .Some("missing")]
+    assert render_anchors(boxes, anchors) == [1u32]
+}

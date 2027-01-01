@@ -1,0 +1,398 @@
+/// The maths of motion. Torph's easing.ts, spring.ts, flip.ts, and `carry` and `sampleEasing` from animate.ts.
+namespace abran.ui.morph
+
+@derive(Eq, Show)
+pub enum Curve {
+    Bezier(f64, f64, f64, f64)
+    /// Values, and where each one sits from 0 to 1.
+    Linear(Vec<f64>, Vec<f64>)
+}
+
+/// `base`, with `extra * t * (1 - t)^bump` on top for the speed a box already had.
+@derive(Eq, Show)
+pub struct Easing { pub base: Curve, pub extra: f64 = 0.0, pub bump: f64 = 3.0 }
+
+fn motion_space(c: std.text.Char) -> bool {
+    c == 0xfeff || (c != 0x85 && std.text.is_whitespace(c))
+}
+
+fn motion_trim(s: str) -> str {
+    let start: u64 = 0
+    let end = s.len()
+    while start < end {
+        let d = std.text.decode_char(s, start)
+        if !motion_space(d.c) { break }
+        start += d.len
+    }
+    while end > start {
+        let at = std.text.char_start_before(s, end)
+        if !motion_space(std.text.decode_char(s, at).c) { break }
+        end = at
+    }
+    s[start..end].clone()
+}
+
+fn motion_tokens(s: str) -> Vec<str> {
+    let tokens: Vec<str> = []
+    let start: u64 = 0
+    for (at, c) in std.text.char_indices(s) {
+        if motion_space(c) {
+            if start < at { tokens.push(s[start..at].clone()) }
+            start = at + std.text.decode_char(s, at).len
+        }
+    }
+    if start < s.len() { tokens.push(s[start..s.len()].clone()) }
+    tokens
+}
+
+// Number accepts base-prefixed integers as well as decimals. Keep a guard bit and
+// sticky bit so that even a long integer rounds only once, to nearest-even.
+fn motion_radix(s: str, width: u64) -> Option<f64> {
+    if s.len() <= 2 { return .None }
+    let top: u64 = 0
+    let bits: u64 = 0
+    let rest = false
+    for i in 2..s.len() {
+        let c = s.byte(i)
+        let digit = if c >= '0' && c <= '9' { (c - '0').to_u64() }
+            else if c >= 'a' && c <= 'f' { (c - 'a').to_u64() + 10 } else { return .None }
+        if digit >= (1u64 << width) { return .None }
+        for j in 0..width {
+            let bit = (digit >> (width - j - 1)) & 1
+            if bits == 0 && bit == 0 { continue }
+            if bits < 54 { top = (top << 1) | bit }
+            else if bit != 0 { rest = true }
+            bits += 1
+        }
+    }
+    if bits <= 53 { return .Some(top.to_f64()) }
+    if bits > 1024 { return .None }
+    let mantissa = top >> 1
+    if (top & 1) != 0 && (rest || (mantissa & 1) != 0) { mantissa += 1 }
+    let factor = std.f64.from_bits((1023 + bits - 53) << 52)
+    let n = mantissa.to_f64() * factor
+    if n.is_finite() { .Some(n) } else { .None }
+}
+
+fn motion_number(s: str) -> Option<f64> {
+    if s.is_empty() { return .Some(0.0) }
+    if s.starts_with("0x") { return motion_radix(s, 4) }
+    if s.starts_with("0o") { return motion_radix(s, 3) }
+    if s.starts_with("0b") { return motion_radix(s, 1) }
+    let parsed = morph_decimal(s)
+    let .Some(n) = parsed else { return .None }
+    if n.is_finite() { .Some(n) } else { .None }
+}
+
+fn motion_linear(body: str) -> Option<Curve> {
+    let values: Vec<f64> = []
+    let stops: Vec<Option<f64>> = []
+    for part in morph_split_ascii(body, ',') {
+        let tokens = motion_tokens(part)
+        if tokens.is_empty() || tokens.len() > 3 { return .None }
+        let .Some(value) = motion_number(tokens[0]) else { return .None }
+        if tokens.len() == 1 {
+            values.push(value)
+            stops.push(.None)
+        }
+        for i in 1..tokens.len() {
+            let token = tokens[i]
+            if !token.ends_with("%") { return .None }
+            let .Some(stop) = motion_number(token[0..token.len() - 1]) else { return .None }
+            values.push(value)
+            stops.push(.Some(stop / 100.0))
+        }
+    }
+    if values.len() < 2 { return .None }
+    let last = stops.len() - 1
+    stops[0] = .Some(stops[0] ?? 0.0)
+    stops[last] = .Some(stops[last] ?? 1.0)
+    let positions: Vec<f64> = [stops[0] ?? 0.0]
+    let previous = positions[0]
+    let i: u64 = 1
+    while i <= last {
+        let next = i
+        while stops[next].is_none() { next += 1 }
+        let end = stops[next] ?? 1.0
+        let step = (end - previous) / (next - i + 1).to_f64()
+        let start = previous
+        for j in i..next {
+            let stop = start + step * (j - i + 1).to_f64()
+            positions.push(std.num.max(previous, stop))
+            previous = stop
+        }
+        // Torph compares each stop with the previous raw stop, not the adjusted one.
+        positions.push(std.num.max(previous, end))
+        previous = end
+        i = next + 1
+    }
+    .Some(.Linear(move values, move positions))
+}
+
+/// `None` when it can't be read.
+pub fn parse_easing(css: str) -> Option<Easing> {
+    let s = std.text.ascii_lower_str(motion_trim(css))
+    let base: Curve = match s {
+        "linear" => .Bezier(0.0, 0.0, 1.0, 1.0),
+        "ease" => .Bezier(0.25, 0.1, 0.25, 1.0),
+        "ease-in" => .Bezier(0.42, 0.0, 1.0, 1.0),
+        "ease-out" => .Bezier(0.0, 0.0, 0.58, 1.0),
+        "ease-in-out" => .Bezier(0.42, 0.0, 0.58, 1.0),
+        _ => {
+            if !s.ends_with(")") { return .None }
+            if s.starts_with("cubic-bezier(") {
+                let body = s[13..s.len() - 1].clone()
+                let parts = morph_split_ascii(body, ',')
+                if parts.len() != 4 || body.contains(")") { return .None }
+                let .Some(x1) = motion_number(motion_trim(parts[0])) else { return .None }
+                let .Some(y1) = motion_number(motion_trim(parts[1])) else { return .None }
+                let .Some(x2) = motion_number(motion_trim(parts[2])) else { return .None }
+                let .Some(y2) = motion_number(motion_trim(parts[3])) else { return .None }
+                .Bezier(x1, y1, x2, y2)
+            } else if s.starts_with("linear(") {
+                let body = s[7..s.len() - 1]
+                if body.contains(")") { return .None }
+                let .Some(curve) = motion_linear(body) else { return .None }
+                move curve
+            } else { return .None }
+        }
+    }
+    .Some(Easing { base: move base })
+}
+
+fn motion_axis(p1: f64, p2: f64, t: f64) -> f64 {
+    let u = 1.0 - t
+    3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t
+}
+
+fn motion_at(c: Curve, t: f64) -> f64 {
+    match c {
+        .Bezier(x1, y1, x2, y2) => {
+            if t <= 0.0 { return 0.0 }
+            if t >= 1.0 { return 1.0 }
+            let lo = 0.0
+            let hi = 1.0
+            for _ in 0..24 {
+                let mid = (lo + hi) / 2.0
+                if motion_axis(x1, x2, mid) < t { lo = mid } else { hi = mid }
+            }
+            motion_axis(y1, y2, (lo + hi) / 2.0)
+        }
+        .Linear(values, positions) => {
+            if t <= positions[0] { return values[0] }
+            let last = positions.len() - 1
+            if t >= positions[last] { return values[last] }
+            let i: u64 = 0
+            while i < last && positions[i + 1] < t { i += 1 }
+            let span = positions[i + 1] - positions[i]
+            if span == 0.0 { return values[i + 1] }
+            values[i] + (values[i + 1] - values[i]) * (t - positions[i]) / span
+        }
+    }
+}
+
+pub fn Easing.at(e: Easing, t: f64) -> f64 {
+    if e.extra == 0.0 { return motion_at(e.base, t) }
+    if t >= 1.0 { return 1.0 }
+    motion_at(e.base, t) + e.extra * t * std.f64.pow(1.0 - t, e.bump)
+}
+
+pub fn Easing.slope(e: Easing, t: f64) -> f64 {
+    let h = 0.0001
+    // The forward difference picks the segment ahead of a knot.
+    let a = if t.is_nan() { t } else { std.num.clamp(t, 0.0, 1.0 - h) }
+    (e.at(a + h) - e.at(a)) / h
+}
+
+/// `base` leaving at `velocity`, in distances per duration.
+pub fn carry(base: Easing, velocity: f64) -> Easing {
+    let e = base.clone()
+    if velocity.is_nan() { return e }
+    let k = std.num.min(8.0, velocity) - base.slope(0.0)
+    if k > 0.0 {
+        e.extra = k
+        e.bump = std.num.max(3.0, (k / (std.f64.E * 0.1)).ceil() - 1.0)
+    }
+    e
+}
+
+fn motion_round(n: f64) -> f64 {
+    let lo = n.floor()
+    if n - lo >= 0.5 { lo + 1.0 } else { lo }
+}
+
+fn motion_points(duration: f64, step: f64, limit: f64) -> u64 {
+    if duration.is_nan() { return 0 }
+    std.num.clamp(motion_round(duration / step), 32.0, limit).to_u64()
+}
+
+/// `linear(...)`, with a `@` for each number.
+pub fn sample_easing(e: Easing, duration: f64) -> Css {
+    let n = motion_points(duration, 8.0, 120.0)
+    let out = Css { text: "linear(", args: Vec.with_capacity(n) }
+    for i in 0..n {
+        if i > 0 { out.text.push(", ") }
+        out.text.push("@")
+        let v = if i == n - 1 { 1.0 } else { e.at(i.to_f64() / (n - 1).to_f64()) }
+        let rounded = motion_round(v * 10000.0) / 10000.0
+        out.args.push(if rounded == 0.0 { 0.0 } else { rounded })
+    }
+    out.text.push(")")
+    out
+}
+
+@derive(Copy)
+enum MotionSpring {
+    Under(f64, f64, f64)
+    Over(f64, f64, f64, f64)
+}
+
+fn motion_spring_position(s: MotionSpring, t: f64) -> f64 {
+    match s {
+        .Under(decay, omega, ratio) => 1.0 - (decay * t).exp() * ((omega * t).cos() + ratio * (omega * t).sin()),
+        .Over(r1, r2, a, b) => 1.0 - a * (r1 * t).exp() - b * (r2 * t).exp(),
+    }
+}
+
+fn motion_duration(s: MotionSpring, precision: f64) -> f64 {
+    let step: f64 = 0.001
+    let t: f64 = 0.0
+    let settled: f64 = 0.0
+    while t < 10.0 {
+        if (motion_spring_position(s, t) - 1.0).abs() > precision {
+            settled = 0.0
+        } else {
+            settled += step
+            if settled > 0.1 { return ((t - settled + step) * 1000.0).ceil() }
+        }
+        t += step
+    }
+    10000.0
+}
+
+// Normal spring points round to at most four fractional digits. Emit them from
+// their scaled integer, including leading zeroes but not trailing ones.
+fn motion_push_point(mut out: str, scaled: f64) {
+    if scaled.is_nan() { out.push("NaN"); return }
+    if !scaled.is_finite() {
+        out.push(if scaled < 0.0 { "-Infinity" } else { "Infinity" })
+        return
+    }
+    let magnitude = scaled.abs()
+    // An unstable spring can grow beyond the integer range; leave it to the CSS fallback.
+    if magnitude >= 18446744073709551616.0 { out.push("NaN"); return }
+    if scaled < 0.0 { out.push("-") }
+    let n = magnitude.to_u64()
+    std.text.push_u64(mut out, n / 10000)
+    let fraction = n % 10000
+    if fraction == 0 { return }
+    out.push(".")
+    let place: u64 = 1000
+    while fraction != 0 {
+        std.text.push_u64(mut out, fraction / place)
+        fraction %= place
+        place /= 10
+    }
+}
+
+/// The easing as `linear(...)` with the numbers in it, and how long it takes.
+pub fn Spring.resolve(s: Spring) -> (str, f64) {
+    let omega0 = (s.stiffness / s.mass).sqrt()
+    let zeta = s.damping / (2.0 * (s.stiffness * s.mass).sqrt())
+    let curve: MotionSpring = if zeta < 1.0 {
+        let omega = omega0 * (1.0 - zeta * zeta).sqrt()
+        .Under(-zeta * omega0, omega, zeta * omega0 / omega)
+    } else {
+        let root = (zeta * zeta - 1.0).sqrt()
+        let r1 = -omega0 * (zeta + root)
+        let r2 = -omega0 * (zeta - root)
+        let b = -r1 / (r2 - r1)
+        .Over(r1, r2, 1.0 - b, b)
+    }
+    let duration = motion_duration(curve, s.precision)
+    let n = motion_points(duration, 15.0, 100.0)
+    let points: Vec<f64> = Vec.with_capacity(n)
+    for i in 0..n - 1 {
+        let t = i.to_f64() / (n - 1).to_f64() * (duration / 1000.0)
+        points.push(motion_round(motion_spring_position(curve, t) * 10000.0))
+    }
+    let keep = points.len()
+    while keep > 1 && points[keep - 1] == 10000.0 { keep -= 1 }
+    let css = "linear("
+    for i in 0..keep {
+        motion_push_point(mut css, points[i])
+        css.push(", ")
+    }
+    css.push("1)")
+    (move css, duration)
+}
+
+/// The root's axes on screen: x lands at (a, b) and y at (c, d).
+@derive(Copy, Eq, Show)
+pub struct Axes { pub a: f64 = 1.0, pub b: f64 = 0.0, pub c: f64 = 0.0, pub d: f64 = 1.0 }
+
+/// A screen rect in the root's own pixels. `None` when projection loses the original dimensions.
+pub fn Axes.place(x: Axes, r: Rect) -> Option<Rect> {
+    if (x.a - 1.0).abs() < 0.0001 && x.b.abs() < 0.0001 && x.c.abs() < 0.0001 && (x.d - 1.0).abs() < 0.0001 {
+        return .Some(r)
+    }
+    let a = x.a.abs()
+    let b = x.b.abs()
+    let c = x.c.abs()
+    let d = x.d.abs()
+    let det = x.a * x.d - x.b * x.c
+    let spread = a * d - b * c
+    if det.abs() < 0.0001 || spread.abs() < 0.0001 { return .None }
+    let w = (d * r.w - c * r.h) / spread
+    let h = (a * r.h - b * r.w) / spread
+    let cx = r.x + r.w / 2.0
+    let cy = r.y + r.h / 2.0
+    .Some(Rect { x: (x.d * cx - x.c * cy) / det - w / 2.0, y: (x.a * cy - x.b * cx) / det - h / 2.0, w, h })
+}
+
+/// The nearest survivor in the preferred direction, then the other direction.
+pub fn nearest(at: u64, stays: [bool], backward_first: bool) -> Option<u64> {
+    if at < stays.len() && !backward_first {
+        for i in (at + 1)..stays.len() {
+            if stays[i] { return .Some(i) }
+        }
+    }
+    let i = std.num.min(at, stays.len())
+    while i > 0 {
+        i -= 1
+        if stays[i] { return .Some(i) }
+    }
+    if at < stays.len() && backward_first {
+        for j in (at + 1)..stays.len() {
+            if stays[j] { return .Some(j) }
+        }
+    }
+    .None
+}
+
+/// The widths, snapped to 1/64 px, of boxes that lie where `rects` has their segments. `None` is a line break or no width.
+pub fn fit(rects: [Option<Rect>], axes: Axes, rtl: bool) -> Vec<Option<f64>> {
+    let widths: Vec<Option<f64>> = Vec.with_capacity(rects.len())
+    let line: Option<f64> = .None
+    let next: Option<Rect> = .None
+    if !rects.is_empty() && rects[0] is .Some(r) { next = axes.place(r) }
+    for i in 0..rects.len() {
+        let here = next
+        next = .None
+        if i + 1 < rects.len() && rects[i + 1] is .Some(r) { next = axes.place(r) }
+        let .Some(r) = here else {
+            widths.push(.None)
+            line = .None
+            continue
+        }
+        let edge = if rtl { r.x + r.w } else { r.x }
+        let origin = line ?? edge
+        line = .Some(origin)
+        let start = if rtl { origin - edge } else { edge - origin }
+        let end = if next is .Some(n) {
+            if rtl { origin - (n.x + n.w) } else { n.x - origin }
+        } else { start + r.w }
+        widths.push(.Some((motion_round(end * 64.0) - motion_round(start * 64.0)) / 64.0))
+    }
+    widths
+}

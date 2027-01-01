@@ -1,0 +1,219 @@
+namespace abran.ui.morph
+
+priv fn first_char_after(text: str, at: u64) -> u64 {
+    if at < text.len() { at + std.text.decode_char(text, at).len } else { at }
+}
+
+priv fn first_char_at(text: str, at: u64) -> str {
+    text[at..first_char_after(text, at)].clone()
+}
+
+priv fn first_places(p: Plugin, c: SegmentCtx, mut ids: Ids) -> Vec<Segment> {
+    let previous = c.previous ?? []
+    let out: Vec<Segment> = []
+    let at: u64 = 0
+    while at < c.word.len() {
+        let i = out.len()
+        let id = if i < previous.len() { previous[i].id.clone() } else { ids.mint() }
+        let end = first_char_after(c.word, at)
+        out.push(Segment { id, string: c.word[at..end].clone() })
+        at = end
+    }
+    out
+}
+
+priv fn flap(args: [str]) -> Plugin {
+    Plugin {
+        name: "flap", words: [first_word(args, 0, " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:")],
+        numbers: [first_number(args, 1, 6.0)], claim: .Some(first_yes), touches: .None, token: .None,
+        segment: .Some(first_places), splits: false, affinity: .Some(first_affinity),
+        runs: .Some(0), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(flap_enter), persist: .Some(flap_persist), exit: .Some(flap_exit) })],
+        ..classic()
+    }
+}
+
+priv fn flap_turn(p: Plugin, c: Ctx, from: str, move acts: Vec<Act>) -> Motion {
+    let drum = p.words[0]
+    let turns: Vec<str> = []
+    let end: Option<u64> = try drum.find(flap_upper(c.text))
+    if end is .Some(end) {
+        let at = drum.find(flap_upper(from)) ?? 0
+        while at != end {
+            at = first_char_after(drum, at) % drum.len()
+            turns.push(if at == end { c.text.clone() } else { first_char_at(drum, at) })
+        }
+    } else {
+        turns.push(c.text.clone())
+    }
+    acts.push(.Style(.Mover, "clip-path", Css { text: "inset(0)" }))
+    acts.push(.Style(.Mover, "backface-visibility", Css { text: "hidden" }))
+    let flips = p.numbers[0]
+    let start = if flips >= 1.0 {
+        turns.len() - std.num.min(flips, turns.len().to_f64()).to_u64()
+    } else if flips <= -1.0 {
+        std.num.min(-flips, turns.len().to_f64()).to_u64()
+    } else { 0 }
+    // An unknown glyph skips the drum's slice and flips once.
+    let start = if end.is_some() { start } else { 0 }
+    let beats: Vec<Beat> = []
+    for i in start..turns.len() {
+        beats.push(Beat {
+            text: .Some(turns[i].clone()),
+            deferred: i == start,
+            play: .Some(Play {
+                target: .Mover,
+                frames: [
+                    first_frame([first_text("transform", "perspective(20em) rotateX(-90deg)")]),
+                    first_frame([first_text("transform", "perspective(20em) rotateX(0deg)")]),
+                ],
+                duration: c.duration / (turns.len() - start).to_f64(), easing: "ease-out", add: true, carry: false,
+            }),
+        })
+    }
+    acts.push(.Beats(.Mover, move beats))
+    Motion { acts }
+}
+
+priv fn flap_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    flap_turn(p, c, " ", [])
+}
+
+priv fn flap_persist(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let acts: Vec<Act> = []
+    if first_slide(c, true, c.ease) is .Some(slide) { acts.push(move slide) }
+    if c.was is .Some(was) {
+        if was != c.text { return flap_turn(p, c, was, move acts) }
+    }
+    Motion { acts }
+}
+
+priv fn flap_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    Motion { acts: [.Play(Play {
+        frames: [Frame {
+            props: [first_text("transform", "perspective(20em) rotateX(90deg)"), first_opacity(0.0)],
+            offset: .Some(1.0),
+        }],
+        duration: c.duration / 2.0, easing: "ease-in", fill: .Both,
+    })] }
+}
+
+priv fn lookalike(args: [str]) -> Plugin {
+    let families: Vec<str> = if args.len() == 0 {
+        ["OQØ0Dθo°", "Il1|!iíjJ", "S5$$sz2Z", "B83&Ee", "A4ΛVvuUnm", "G6bCc(", "T7Yy+t", "g9qpPR", "a@d", "hkKXx", "rfF", "wWM"]
+    } else if args[0].is_empty() { [] } else { morph_split_ascii(args[0], '\n') }
+    Plugin {
+        name: "lookalike", words: families, numbers: [first_number(args, 1, 45.0)],
+        claim: .Some(first_yes), touches: .None, token: .None, segment: .Some(first_places), splits: false,
+        affinity: .Some(first_affinity), runs: .Some(0), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { enter: .Some(lookalike_enter), persist: .Some(lookalike_persist), exit: .Some(lookalike_exit) })],
+        ..classic()
+    }
+}
+
+priv fn lookalike_family(p: Plugin, glyph: str) -> str {
+    for family in p.words {
+        if family.contains(glyph) { return family.clone() }
+    }
+    ""
+}
+
+priv fn lookalike_near(family: str, glyph: str) -> str {
+    if family.is_empty() { return glyph.clone() }
+    let at = family.find(glyph) ?? 0
+    first_char_at(family, first_char_after(family, at) % family.len())
+}
+
+priv fn lookalike_path(p: Plugin, from: str, to: str) -> Vec<str> {
+    let a = lookalike_family(p, from)
+    let b = lookalike_family(p, to)
+    let steps: Vec<str> = []
+    if !a.is_empty() && a == b {
+        let i = a.find(from) ?? 0
+        let j = a.find(to) ?? 0
+        let at = i
+        while at != j {
+            at = if i < j { first_char_after(a, at) } else { std.text.char_start_before(a, at) }
+            steps.push(first_char_at(a, at))
+        }
+    } else {
+        for glyph in [lookalike_near(a, from), lookalike_near(b, to), to.clone()] {
+            if glyph != from { steps.push(glyph.clone()) }
+        }
+    }
+    steps
+}
+
+priv fn lookalike_timers(steps: [str], skip: u64, wait: f64, rate: f64) -> Act {
+    let times: Vec<(f64, str)> = []
+    for i in skip..steps.len() {
+        times.push((wait + (i - skip).to_f64() * rate, steps[i].clone()))
+    }
+    .Texts(.Mover, move times)
+}
+
+priv fn lookalike_enter(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let rate = p.numbers[0]
+    let steps = lookalike_path(p, " ", c.text)
+    let first = steps.get_cloned(0) ?? c.text.clone()
+    Motion { acts: [
+        .Text(.Mover, move first),
+        .Play(Play {
+            frames: [first_frame([first_opacity(0.0)]), first_frame([first_opacity(1.0)])],
+            duration: c.duration / 3.0, fill: .Backwards, waited: false,
+        }),
+        lookalike_timers(steps, std.num.min(1, steps.len()), c.index.to_f64() * rate * 0.5 + rate, rate),
+    ] }
+}
+
+priv fn lookalike_persist(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let acts: Vec<Act> = []
+    if first_slide(c, true, c.ease) is .Some(slide) { acts.push(move slide) }
+    if c.was is .Some(was) {
+        if was != c.text {
+            let rate = p.numbers[0]
+            acts.push(.Text(.Mover, was.clone()))
+            acts.push(lookalike_timers(lookalike_path(p, was, c.text), 0, c.index.to_f64() * rate * 0.5, rate))
+        }
+    }
+    Motion { acts }
+}
+
+priv fn lookalike_exit(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    Motion { acts: [.Play(Play {
+        frames: [Frame { props: [first_opacity(0.0)], offset: .Some(1.0) }],
+        duration: c.duration / 2.0, easing: "ease-in", fill: .Both,
+    })] }
+}
+
+priv fn reveal(args: [str]) -> Plugin {
+    Plugin {
+        name: "reveal", numbers: [first_number(args, 0, 0.08)], claim: .Some(first_yes), touches: .None, token: .None,
+        segment: .Some(first_places), splits: false, affinity: .Some(first_affinity),
+        runs: .Some(0), run_enter: .None, run_exit: .None,
+        animate: [("text", Hooks { persist: .Some(reveal_persist) })],
+        ..classic()
+    }
+}
+
+priv fn reveal_persist(p: Plugin, c: Ctx, mut dice: Dice) -> Motion {
+    let .Some(was) = c.was else { return first_own() }
+    if was == c.text { return first_own() }
+    let half = c.duration / 3.0
+    let level = "perspective(20em) rotateY(0deg)"
+    Motion { acts: [
+        .Text(.Mover, was.clone()),
+        .Beats(.Mover, [
+            Beat { play: .Some(Play {
+                target: .Mover,
+                frames: [first_frame([first_text("transform", level)]), first_frame([first_text("transform", "perspective(20em) rotateY(90deg)")])],
+                duration: half, delay: c.index.to_f64() * p.numbers[0] * c.duration, easing: "ease-in", carry: false,
+            }) },
+            Beat { text: .Some(c.text.clone()), play: .Some(Play {
+                target: .Mover,
+                frames: [first_frame([first_text("transform", "perspective(20em) rotateY(-90deg)")]), first_frame([first_text("transform", level)])],
+                duration: half, easing: "ease-out",
+            }) },
+        ]),
+    ] }
+}
