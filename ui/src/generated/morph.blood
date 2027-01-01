@@ -704,11 +704,10 @@ function browserDom(memory, wake) {
 // blood-web owns the light DOM (the initial text and each update). The engine
 // owns the shadow DOM, so neither hydration nor setting textContent touches it.
 function installMorph(wasmUrl, css) {
-  if (customElements.get("ui-morph")) return;
   const optionsAttr = "data-ui-morph-options";
   const cursorAttr = "data-ui-morph-cursor";
   const encoder = new TextEncoder();
-  const queued = new Set(), active = new Map();
+  const queued = new Set(), active = new Map(), observers = new WeakMap();
   let scheduled = false, failed = false, loading, wasm, handle, sheet;
   let ptr = 0, capacity = 0;
   const dom = browserDom(() => wasm.memory, (token, now) => {
@@ -724,9 +723,9 @@ function installMorph(wasmUrl, css) {
     for (const [el, state] of active) {
       for (const animation of state.root.getAnimations({ subtree: true })) animation.cancel();
       el.shadowRoot.replaceChildren(document.createElement("slot"));
-      el.stop();
+      observers.get(el)?.disconnect();
     }
-    for (const el of queued) el.stop();
+    for (const el of queued) observers.get(el)?.disconnect();
     active.clear();
     queued.clear();
     console.error("ui-morph:", error);
@@ -820,23 +819,24 @@ function installMorph(wasmUrl, css) {
     finally { dom.end(); }
   }
 
-  customElements.define("ui-morph", class extends HTMLElement {
-    #observer = new MutationObserver(() => schedule(this));
-    connectedCallback() {
-      if (failed) return;
-      this.#observer.observe(this, {
+  return {
+    connect(el) {
+      if (failed || observers.has(el)) return;
+      const observer = new MutationObserver(() => schedule(el));
+      observer.observe(el, {
         childList: true, characterData: true, subtree: true, attributes: true,
         attributeFilter: [optionsAttr],
       });
+      observers.set(el, observer);
       load();
-      schedule(this);
-    }
-    disconnectedCallback() {
-      this.stop();
-      schedule(this);
-    }
-    stop() { this.#observer.disconnect(); }
-  });
+      schedule(el);
+    },
+    disconnect(el) {
+      observers.get(el)?.disconnect();
+      observers.delete(el);
+      schedule(el);
+    },
+  };
 }
 
 export { browserDom, installMorph };

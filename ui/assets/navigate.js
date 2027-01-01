@@ -13,6 +13,22 @@ const here = () => location.pathname + location.search;
 
 if (header) start();
 
+// Registered even without a header: later island draws and page swaps both connect the element.
+function loadMorph(src) {
+  if (customElements.get("ui-morph")) return;
+  let pending, driver;
+  customElements.define("ui-morph", class extends HTMLElement {
+    connectedCallback() {
+      if (driver) driver.connect(this);
+      else {
+        pending ??= import(src).then(m => driver = m.morph).catch(error => console.error("ui-morph:", error));
+        pending.then(() => { if (this.isConnected) driver?.connect(this); });
+      }
+    }
+    disconnectedCallback() { driver?.disconnect(this); }
+  });
+}
+
 function start() {
   const ownFiles = files(document);
   const ownText = header.textContent;

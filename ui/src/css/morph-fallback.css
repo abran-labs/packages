@@ -1,2 +1,0 @@
-/* Keep server text readable while the engine loads or scripts are off. */
-ui-morph { white-space: pre-wrap; }
