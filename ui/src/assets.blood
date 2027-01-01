@@ -4,8 +4,8 @@ namespace abran.ui
 @derive(Eq, Show)
 pub struct Assets {
     pub styles: str
-    /// The font that every page needs, to fetch it early.
-    pub font: str
+    /// A script with the font that every page needs, so text never moves on a refresh.
+    pub fonts: str
     pub canvas: str
     /// Swaps pages without a reload.
     pub navigate: str
@@ -15,17 +15,17 @@ pub struct Assets {
 /// `abran.ui.publish { name, move bytes => site.add_asset_bytes(name, move bytes) }`.
 pub fn publish(put: (str, move Vec<u8>) -> str) -> Assets {
     let css = FONT_FACES.clone()
-    let font = ""
+    let fonts = ""
     for file in font_files() {
         let url = put(file.0, std.enc.base64_decode_vec(std.bytes.of_str(file.1), .Standard) ?? [])
         css = css.replace("url(./${file.0})", "url(${url})")
-        if file.0 == "inter-latin.woff2" { font = url }
+        if file.0 == "inter-latin.woff2" { fonts = put("fonts.js", std.bytes.of_str(FONTS_JS.replace("FONT_DATA", file.1))) }
     }
     css.push("\n\n")
     css.push(STYLES)
     Assets {
         styles: put("ui.css", std.bytes.of_str(css)),
-        font,
+        fonts,
         canvas: put("blood-canvas2d.js", std.bytes.of_str(CANVAS2D_JS)),
         navigate: put("navigate.js", std.bytes.of_str(NAVIGATE_JS)),
     }
@@ -33,12 +33,11 @@ pub fn publish(put: (str, move Vec<u8>) -> str) -> Assets {
 
 /// The head every page starts from: `web.Head { title: "Docs", ..assets.head() }`. Pass `false` on a page without `stars`.
 pub fn Assets.head(a: Assets, stars: bool = true) -> web.Head {
-    let more: Vec<web.Head.Tag> = [web.Head.Tag.meta("theme-color", BACKGROUND), web.Head.Tag.script(a.navigate)]
+    let more: Vec<web.Head.Tag> = [web.Head.Tag.meta("theme-color", BACKGROUND), web.Head.Tag.script(a.fonts, false), web.Head.Tag.script(a.navigate)]
     if stars { more.push(web.Head.Tag.script(a.canvas)) }
     web.Head {
         color_scheme: "dark",
         styles: [a.styles.clone()],
-        preload_fonts: [a.font.clone()],
         more,
     }
 }
