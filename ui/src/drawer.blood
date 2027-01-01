@@ -127,12 +127,13 @@ pub fn drawer<M: std.Storable>(mut v: web.View<M>, d: Drawer, wasm: str, trigger
     }
 }
 
-/// The dialog is outside `ui-phone-only`: hidden by a wider window while open, it would still block the page.
+/// `replaces_bar`: its button only shows where the header has no room for the bar. The dialog is outside
+/// `ui-if-drawer`: hidden by a wider window while open, it would still block the page.
 priv fn drawer_frame<M: std.Storable>(
     mut v: web.View<M>,
     id: str,
     label: str,
-    phone_only: bool,
+    replaces_bar: bool,
     parts: DrawerProps,
     wasm: str,
     trigger: (mut web.View<M>) -> (),
@@ -140,7 +141,7 @@ priv fn drawer_frame<M: std.Storable>(
 ) {
     v.div(class: "ui-sheet-root") { v =>
         drawer_island(mut v, parts, wasm)
-        v.div(class: if phone_only { "ui-phone-only" } else { "ui-sheet-root" }) { v =>
+        v.div(class: if replaces_bar { "ui-if-drawer" } else { "ui-sheet-root" }) { v =>
             v.el("button") { v =>
                 v.attr("type", "button")
                 opens(mut v, id)

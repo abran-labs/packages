@@ -66,7 +66,7 @@ It works on any page with `assets.head()`. Torph is about 22 KB, or 32 KB with a
 
 ## Logo and name
 
-Give the header a `brand` to show your logo and name in the left corner. It links to your home page, or to `href`.
+Give the header a `brand` to show your logo and name in the left corner. It links to your home page, or to `href`. On a phone it makes way for the navigation bar, and a menu button only replaces a bar that doesn't fit at all.
 
 ```blood
 brand: .Some(abran.ui.Brand { name: "Arisuna", logo: web.Html.trusted("<svg ...>") })  // an SVG, in the text colour

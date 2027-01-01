@@ -24,7 +24,7 @@ pub struct Brand {
 
 pub struct Header {
     pub links: Vec<Link>
-    /// In the left corner, in line with the bar.
+    /// In the left corner, in line with the bar. Makes way for the bar on a narrow screen.
     pub brand: Option<Brand> = .None
     /// The page's own address, to mark its link.
     pub path: str
@@ -39,24 +39,60 @@ pub struct Header {
     pub wasm: str = ""
 }
 
-/// The bar, and the profile menu or "Log in" button. On phones a drawer holds both.
+/// The bar, and the profile menu or "Log in" button. Where the bar doesn't fit beside the brand, the
+/// brand goes. Where it doesn't fit at all, a drawer holds its links.
 pub fn header<M: std.Storable>(mut v: web.View<M>, h: Header) {
     v.header(class: "ui-header") { v =>
         v.attr("data-account", "fixed")
-        v.div(class: "ui-header__row") { v =>
-            if h.brand is .Some(brand) {
-                v.link(brand.href, class: "ui-header__brand") { v =>
-                    if brand.image.is_empty() { v.html(brand.logo) } else {
-                        v.el("img") { v => v.attr("src", brand.image); v.attr("alt", "") }
+        v.div(class: "ui-header__body") { v =>
+            v.div(class: "ui-header__row") { v =>
+                if h.brand is .Some(brand) {
+                    v.link(brand.href, class: "ui-header__brand") { v => brand_body(mut v, brand) }
+                }
+                nav(mut v, Nav { links: h.links.clone(), path: h.path.clone() }, h.wasm)
+                corner_space(mut v, h)
+            }
+            v.div(class: "ui-header__account") { v =>
+                account(mut v, h, ACCOUNT)
+            }
+        }
+        header_fit(mut v, h)
+    }
+}
+
+priv fn brand_body<M: std.Storable>(mut v: web.View<M>, brand: Brand) {
+    if brand.image.is_empty() { v.html(brand.logo) } else {
+        v.el("img") { v => v.attr("src", brand.image); v.attr("alt", "") }
+    }
+    v.span { v => v.text(brand.name) }
+}
+
+/// As wide as the profile picture or "Log in" button, which are fixed and take no room themselves.
+priv fn corner_space<M: std.Storable>(mut v: web.View<M>, h: Header) {
+    if h.user.is_none() && h.login.label.is_empty() { return }
+    v.div(class: "ui-header__space", decorative: true) { v =>
+        if h.user.is_some() { v.leaf("span", class: "ui-avatar") } else {
+            v.span(class: "ui-button") { v => v.attr("data-size", "large"); v.text(h.login.label) }
+        }
+    }
+}
+
+/// Hidden copies of the bar and the brand. How they wrap tells `header.css` what there is room for.
+/// They come last, so `url(#id)` in a logo finds the one that shows.
+priv fn header_fit<M: std.Storable>(mut v: web.View<M>, h: Header) {
+    v.div(class: "ui-header__fit", decorative: true) { v =>
+        v.div { v =>
+            v.div(class: "ui-nav") { v =>
+                v.div(class: "ui-nav__row") { v =>
+                    for i in 0..h.links.len() {
+                        if i > 0 { v.span(class: "ui-nav__separator") { v => v.text("|") } }
+                        v.span(class: "ui-nav__item") { v => v.text(h.links[i].label) }
                     }
-                    v.span { v => v.text(brand.name) }
                 }
             }
-            nav(mut v, Nav { links: h.links.clone(), path: h.path.clone() }, h.wasm)
+            corner_space(mut v, h)
         }
-        v.div(class: "ui-header__account") { v =>
-            account(mut v, h, ACCOUNT)
-        }
+        v.div(class: "ui-header__brand") { v => if h.brand is .Some(brand) { brand_body(mut v, brand) } }
     }
 }
 
@@ -73,7 +109,7 @@ pub fn account<M: std.Storable>(mut v: web.View<M>, h: Header, id: str) {
 priv fn guest<M: std.Storable>(mut v: web.View<M>, h: Header, id: str) {
     let has_login = !h.login.label.is_empty()
     if has_login {
-        v.div(class: "ui-desktop-only") { v => login_button(mut v, h.login) }
+        v.div(class: "ui-if-bar") { v => login_button(mut v, h.login) }
     }
     let parts = DrawerProps { links: h.links.len(), rows: if has_login { [.Link] } else { [] } }
     drawer_frame(mut v, "${id}-drawer", "Menu", true, parts, h.wasm, { v =>
@@ -94,7 +130,7 @@ priv fn login_button<M: std.Storable>(mut v: web.View<M>, login: Link) {
 }
 
 priv fn signed_in<M: std.Storable>(mut v: web.View<M>, h: Header, id: str, user: User) {
-    v.div(class: "ui-desktop-only") { v =>
+    v.div(class: "ui-if-bar") { v =>
         menu(mut v, Menu { id: id.clone(), label: "Account", rows: h.rows.clone(), end: true, user: .Some(user.clone()) }, h.wasm)
     }
     let parts = DrawerProps { links: h.links.len(), rows: [row.kind for row in h.rows] }

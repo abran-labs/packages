@@ -37,6 +37,8 @@ Plain HTML and CSS do as much as they can, so pages work without scripts: menus 
 
 `assets/navigate.js` follows links without a reload: the header and stars stay, and everything after `.ui-header` is swapped. It exists because blood-web never starts islands in HTML that arrives later. A page with another header, stylesheet or script loads normally, as do links with `target="_self"`. After an update of `blood-web`, check that `window.__bwIslands` and the `bootAll` export of `blood-boot` still exist.
 
+The header shows the bar, the brand or the menu button by the room there is, in CSS alone. `header_fit` draws hidden copies that wrap, and `header.css` explains the rest. The copies use the same classes, so a change to the bar's look reaches both.
+
 `text_morph` is Torph, run by `assets/morph.js`. `navigate.js` fetches both when a page first has a `<ui-morph>`, and `assets/torph/effects.js` comes only with an effect that needs it. blood-web owns the text inside the element, so Torph draws in a shadow root and follows that text.
 
 ## Rules

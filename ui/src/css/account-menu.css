@@ -1,7 +1,7 @@
 /* Every wrapper is a flex box: in a normal one, the page's line height would
    push the button off the bar's centre line. */
 .ui-account,
-.ui-account :is(.ui-desktop-only, .ui-phone-only) {
+.ui-account :where(.ui-if-bar, .ui-if-drawer) {
   display: flex;
   align-items: center;
 }

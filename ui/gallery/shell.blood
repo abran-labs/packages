@@ -16,7 +16,7 @@ priv fn example(mut v: web.View<()>, title: str, note: str, theme: str, body: (m
 priv fn shell(path: str, wasm: str, mut v: web.View<()>) {
     let signed_in = path.starts_with("/user/")
     let root = if signed_in { "/user" } else { "" }
-    example(mut v, "Profile menu", "The menu in the top right corner of this page. On a phone it is a drawer with the site's links in it.", "") { v =>
+    example(mut v, "Profile menu", "The menu in the top right corner of this page. Where the bar has no room, it is a drawer with the site's links in it.", "") { v =>
         abran.ui.button_link(mut v, if signed_in { "/shell/" } else { "/user/shell/" }, variant: .Accent) { v =>
             v.text(if signed_in { "Log out" } else { "Log in" })
         }

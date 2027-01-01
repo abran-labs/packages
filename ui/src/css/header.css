@@ -16,24 +16,33 @@
 .ui-header {
   position: relative;
   z-index: 2;
-  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   height: 64px;
-  padding: var(--ui-header-top) var(--ui-gutter) 0;
   pointer-events: none;
 }
 
+/* The bar stays in the middle, and a long one never runs into the brand or the corner. */
 .ui-header__row {
   display: grid;
-  place-items: center;
-  width: 100%;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  width: calc(100% - 2 * var(--ui-gutter));
   max-width: var(--ui-width);
   height: 40px;
-  margin-inline: auto;
+  margin: var(--ui-header-top) auto 0;
 }
 
-/* The bar stays in the middle, and a long one never runs into the name. */
-.ui-header__row:has(> .ui-header__brand) {
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+.ui-header__row > .ui-nav {
+  grid-column: 2;
+}
+
+.ui-header__space {
+  grid-column: 3;
+  justify-self: end;
+  margin-inline-start: 16px;
+  visibility: hidden;
 }
 
 .ui-header__brand {
@@ -42,6 +51,7 @@
   justify-self: start;
   gap: 10px;
   height: 40px;
+  margin-inline-end: 24px;
   color: var(--ui-foreground);
   font: 600 18px/24px var(--ui-font-sans);
   letter-spacing: -0.02em;
@@ -82,23 +92,65 @@
   position: absolute;
 }
 
-.ui-header[data-nav="always"] {
-  --ui-header-top: 40px;
+/* The room there is decides what shows, not the size of the screen. Hidden copies of the bar and the
+   brand wrap onto lines of 10px. The body is as tall as those lines, and what is in it goes by that
+   height: one line has room for everything, two for the bar without the brand, three not even for that. */
+.ui-header__body {
+  grid-area: 1 / 1;
+  container: ui-header / size;
 }
 
-/* One of the two is shown: a drawer on phones, a bar and a menu from 768px. */
+.ui-header__fit {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  width: calc(100% - 2 * var(--ui-gutter));
+  max-width: var(--ui-width);
+  margin-inline: auto;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+/* Something is always on the first line, or a bar that doesn't fit would stay there. */
+.ui-header__fit::before {
+  content: "";
+  width: 1px;
+}
+
+.ui-header__fit::before,
+.ui-header__fit > * {
+  display: flex;
+  flex: none;
+  height: 10px;
+}
+
+@container ui-header (height < 25px) {
+  .ui-header .ui-if-drawer {
+    display: none;
+  }
+}
+
+@container ui-header (15px < height < 25px) {
+  .ui-header__brand {
+    display: none;
+  }
+}
+
+@container ui-header (height > 25px) {
+  .ui-header :is(.ui-nav, .ui-header__space, .ui-if-bar) {
+    display: none;
+  }
+}
+
+/* `account` on its own has no bar beside it, so it goes by the window. */
 @media (min-width: 768px) {
-  .ui-phone-only {
-    display: none !important;
+  .ui-account:not(.ui-header *) .ui-if-drawer {
+    display: none;
   }
 }
 
 @media (max-width: 767.98px) {
-  .ui-desktop-only {
-    display: none !important;
-  }
-
-  .ui-header:not([data-nav="always"]) .ui-nav {
+  .ui-account:not(.ui-header *) .ui-if-bar {
     display: none;
   }
 }
