@@ -320,11 +320,13 @@ function compileFrames(text) {
 function browserDom(memory, wake) {
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   const encoder = new TextEncoder();
-  let buffer, bytes, ints, floats;
+  let owner, buffer, bytes, ints, floats;
   function refresh() {
-    const next = memory().buffer;
-    if (buffer === next) return;
-    buffer = next;
+    const current = memory();
+    // Both builds use non-shared memory: grow detaches the old buffer.
+    if (owner === current && buffer?.byteLength) return;
+    owner = current;
+    buffer = current.buffer;
     bytes = new Uint8Array(buffer);
     ints = new Uint32Array(buffer);
     floats = new Float64Array(buffer);
@@ -335,18 +337,9 @@ function browserDom(memory, wake) {
     const at = (ptr >>> 0) / type;
     return elements.subarray(at, at + Number(len));
   }
-  const decoded = new Map(), templates = new Map(), cssParts = new Map();
+  const templates = new Map(), cssParts = new Map();
   function read(ptr, len) {
-    if (!len) return "";
-    const data = view(1, ptr, len);
-    const hit = decoded.get(ptr);
-    if (hit?.[0].length === data.length && !hit[0].some((b, i) => b !== data[i])) return hit[1];
-    const text = decoder.decode(data);
-    if (data.length <= 4096) {
-      if (decoded.size >= 512 && !decoded.has(ptr)) decoded.delete(decoded.keys().next().value);
-      decoded.set(ptr, [data.slice(), text]);
-    }
-    return text;
+    return len ? decoder.decode(view(1, ptr, len)) : "";
   }
 
   const nodes = table(), motions = table(), nodeMotions = new WeakMap();
@@ -546,11 +539,8 @@ function browserDom(memory, wake) {
     dom_measure(root, np, nl, op, ol) {
       const ids = view(4, np, nl), out = view(8, op, ol);
       putRect(out, 0, get(root).getBoundingClientRect());
-      for (let i = 0, at = 4; i < ids.length; i++, at += 7) {
-        const node = get(ids[i]);
-        putRect(out, at, node.getBoundingClientRect());
-        putPose(out, at + 4, node);
-      }
+      for (let i = 0; i < ids.length; i++) putRect(out, i * 7 + 4, get(ids[i]).getBoundingClientRect());
+      for (let i = 0; i < ids.length; i++) putPose(out, i * 7 + 8, get(ids[i]));
     },
     dom_sizes(np, nl, op, ol) {
       const ids = view(4, np, nl), out = view(8, op, ol);
@@ -729,15 +719,21 @@ function browserDom(memory, wake) {
     },
     dom_idle_many(np, nl, tp, tl) {
       const ids = view(4, np, nl), tokens = view(4, tp, tl);
-      const roots = new Set(), byNode = new Map();
+      const roots = new Map(), byNode = new Map();
       for (const id of ids) {
-        const node = get(id);
-        roots.add(node.getRootNode());
+        const node = get(id), root = node.getRootNode();
+        roots.set(root, roots.has(root) ? null : node);
         byNode.set(node, []);
       }
-      for (const root of roots) for (const anim of root.getAnimations?.() ?? []) {
-        const list = byNode.get(anim.effect?.target);
-        if (list && finite(anim)) list.push(anim);
+      for (const [root, single] of roots) {
+        // Include pseudo-element animations even when the root has only one leaver.
+        const searchable = root.nodeType === Node.DOCUMENT_NODE || (root.nodeType === Node.DOCUMENT_FRAGMENT_NODE && root.host);
+        const list = single && searchable
+          ? single.getAnimations({ subtree: true }) : root.getAnimations?.() ?? [];
+        for (const anim of list) {
+          const waiting = byNode.get(anim.effect?.target);
+          if (waiting && finite(anim)) waiting.push(anim);
+        }
       }
       for (let i = 0; i < ids.length; i++) settled(byNode.get(get(ids[i])), tokens[i]);
     },
