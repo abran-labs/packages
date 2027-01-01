@@ -1,8 +1,9 @@
 namespace abran.ui.morph
 
 pub struct RenderWork {
-    pub phase: u32 = 1
+    pub phase: u32 = 0
     pub value: str
+    pub cursor: Option<u64> = .None
     pub drawn: str = ""
     pub frames: Vec<Step> = []
     pub old: Option<ContainerSize> = .None
@@ -47,6 +48,7 @@ pub struct RenderWork {
     pub latest: Vec<str> = []
 }
 
+@derive(Copy)
 pub struct SlotClip {
     pub ink_top: Option<f64> = .None
     pub ink_bottom: Option<f64> = .None
@@ -64,16 +66,9 @@ pub struct RenderLetters {
 
 priv fn render_clip(u: EngineUnit, plugins: [Plugin], font: u32, style: [f64], segments: [Segment]) -> SlotClip needs { Dom } {
     if u.ink == "" || style[0] == 0.0 { return SlotClip {} }
-    let any = false
-    for s in segments {
-        if box_slot(plugins, s) { any = true; break }
-    }
-    if !any {
-        for s in u.rendered {
-            if box_slot(plugins, s) { any = true; break }
-        }
-    }
-    if !any { return SlotClip {} }
+    let any = for s in segments { if box_slot(plugins, s) { break true } } else { false }
+    let previous = for s in u.rendered { if box_slot(plugins, s) { break true } } else { false }
+    if !any && !previous { return SlotClip {} }
     let m = Vec.filled<f64>(4, 0.0)
     if !Dom.ink(font, std.bytes.of_str(u.ink), mut m) { return SlotClip {} }
     let features = Dom.features()
@@ -92,22 +87,22 @@ priv fn render_clip(u: EngineUnit, plugins: [Plugin], font: u32, style: [f64], s
     }
 }
 
-priv fn render_segments(mut u: EngineUnit, plugins: [Plugin], value: str, cursor: Option<u64>) -> Diff needs { Text } {
+priv fn render_segments(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, cursor: Option<u64>) -> Diff needs { Text } {
     for p in plugins {
         if p.whole is .Some(whole) {
-            u.ids.reset()
-            for s in u.previous { u.ids.reserve(s.id) }
-            u.ids.plugin = p.name.clone()
-            if whole(p, value, u.previous, mut u.ids) is .Some(segments) {
+            ids.reset()
+            for s in u.previous { ids.reserve(s.id) }
+            ids.plugin = p.name.clone()
+            if whole(p, value, u.previous, mut ids) is .Some(segments) {
                 return Diff { segments: segments.clone(), splits: [] }
             }
             break
         }
     }
     if !u.previous.is_empty() {
-        diff(u.previous, value, plugins, cursor, u.options.decimal, mut u.ids)
+        diff(u.previous, value, plugins, cursor, u.options.decimal, mut ids)
     } else {
-        Diff { segments: segment_text(value, plugins, u.options.decimal, mut u.ids), splits: [] }
+        Diff { segments: segment_text(value, plugins, u.options.decimal, mut ids), splits: [] }
     }
 }
 
@@ -145,7 +140,7 @@ pub fn EngineUnit.begin(mut u: EngineUnit, plugins: [Plugin], update: EngineUpda
                 if p.tween is .Some(tween) {
                     let frames = tween(p, u.shown, value)
                     if !frames.is_empty() {
-                        u.work = .Some(RenderWork { value: value.clone(), frames: frames.clone() })
+                        u.work = .Some(RenderWork { phase: 1, value: value.clone(), frames: frames.clone() })
                         return true
                     }
                     break
@@ -157,6 +152,11 @@ pub fn EngineUnit.begin(mut u: EngineUnit, plugins: [Plugin], update: EngineUpda
         u.waiting = false
     }
 
+    u.work = .Some(RenderWork { value: value.clone(), cursor: update.cursor })
+    true
+}
+
+priv fn render_read(u: EngineUnit, plugins: [Plugin], mut ids: Ids, value: str, cursor: Option<u64>) -> RenderWork needs { Dom } {
     let root = u.root
     let old: Option<ContainerSize> = if u.initial { .None } else { .Some(container_size(root)) }
     let style = Vec.filled<f64>(8, 0.0)
@@ -170,22 +170,15 @@ pub fn EngineUnit.begin(mut u: EngineUnit, plugins: [Plugin], update: EngineUpda
             shaping = .Some(Shaping { font, ligatures: style[4] != 0.0, contextual: style[5] != 0.0 })
         }
     }
-    let work = render_prepare(mut u, plugins, update, old, shaping, font, style)
-    u.work = .Some(move work)
-    true
-}
-
-priv fn render_prepare(mut u: EngineUnit, plugins: [Plugin], update: EngineUpdate, old: Option<ContainerSize>, shaping: Option<Shaping>, font: u32, style: [f64]) -> RenderWork needs { Dom } {
-    let root = u.root
     provide { Browser(root) } {
-        let result = render_segments(mut u, plugins, update.value, update.cursor)
+        let result = render_segments(u, plugins, mut ids, value, cursor)
         let (diffed, splits) = (move result.segments, move result.splits)
         let empty = diffed.is_empty()
         if empty { diffed.push(Segment { id: "empty", string: "​" }) }
         let drawn: str = ""
         for s in diffed { drawn.push(s.string) }
-        let drawn = box_spaced(drawn, update.value)
-        let boxed = engine_boxed(plugins, update.value)
+        let drawn = box_spaced(drawn, value)
+        let boxed = engine_boxed(plugins, value)
         let runs = Runs { before: [], after: [] }
         if !boxed {
             if u.rest != 0 { runs = stable_runs(u.previous, diffed) }
@@ -198,7 +191,7 @@ priv fn render_prepare(mut u: EngineUnit, plugins: [Plugin], update: EngineUpdat
         let joined = join_runs(diffed, runs.after)
         let segments = ligate(joined.segments, shaping)
         let work = RenderWork {
-            value: update.value.clone(), drawn, old, shaping, diffed: move diffed, segments: move segments,
+            value: value.clone(), drawn, old, shaping, diffed: move diffed, segments: move segments,
             parts: move joined.parts, splits: move splits, empty, boxed, old_height: style[1],
         }
         if old.is_some() {
@@ -314,10 +307,10 @@ priv fn render_write_letters(mut u: EngineUnit, plugins: [Plugin], letters: [Ren
     }
 }
 
-pub fn EngineUnit.step(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice: Dice) -> bool needs { Dom } {
+pub fn EngineUnit.step(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id: u32, mut dice: Dice) -> bool needs { Dom } {
     let pending = std.mem.replace(mut u.work, .None)
     let .Some(w) = move pending else { return false }
-    let keep = render_phase(mut u, plugins, mut id, mut dice, mut w)
+    let keep = render_phase(mut u, plugins, mut ids, mut id, mut dice, mut w)
     if keep {
         w.phase += 1
         u.work = .Some(move w)
@@ -327,9 +320,10 @@ pub fn EngineUnit.step(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut di
     keep
 }
 
-priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut id: u32, mut dice: Dice, mut w: RenderWork) -> bool needs { Dom } {
+priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id: u32, mut dice: Dice, mut w: RenderWork) -> bool needs { Dom } {
     let root = u.root
     match w.phase {
+        0 => { w = render_read(u, plugins, mut ids, w.value, w.cursor) }
         1 => {
             if !w.frames.is_empty() {
                 u.accessible()

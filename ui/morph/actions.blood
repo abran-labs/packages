@@ -40,6 +40,7 @@ pub fn action_play(node: u32, play: Play, carry_pose: bool, delta: Point, easing
     }
 }
 
+@derive(Copy)
 pub struct ActionGroup {
     pub id: u32
     pub jobs: u32 = 0
@@ -191,11 +192,8 @@ pub fn EngineUnit.apply(mut u: EngineUnit, mut id: u32, b: BoxNode, ctx: Ctx, mo
             .Texts(target, texts) => {
                 let node = action_target(u.root, b, target)
                 for (at, text) in texts {
-                    if at <= 0.0 { action_text(mut u, node, text) }
-                    else {
-                        let token = u.job(mut id, group, .Text(node, text.clone()))
-                        Dom.after(at, token)
-                    }
+                    let token = u.job(mut id, group, .Text(node, text.clone()))
+                    Dom.after(at, token)
                 }
             }
             .Scramble { target, text, glyphs, rate, from, until, then } => {
@@ -279,16 +277,19 @@ pub fn EngineUnit.abort_actions(mut u: EngineUnit, all: bool) needs { Dom } {
     let i: u64 = 0
     while i < u.jobs.len() {
         let job = u.jobs[i]
+        let token = job.token
+        let group = job.group
         let remove = all
         match job.wake {
-            .Play { animation, ghost, hurry, .. } => {
-                if ghost != 0 { Dom.remove(ghost) }
+            .Play { animation, remove: node, ghost, hurry } => {
                 if ghost != 0 || all {
                     Dom.cancel(animation)
                     Dom.release(animation)
+                    if ghost != 0 { Dom.remove(ghost) }
                     remove = true
                 } else if hurry > 0.0 {
                     Dom.rate(animation, hurry)
+                    u.jobs[i].wake = .Play { animation, remove: node, ghost, hurry: 0.0 }
                 }
             }
             .Beats(_, a) => {
@@ -300,8 +301,7 @@ pub fn EngineUnit.abort_actions(mut u: EngineUnit, all: bool) needs { Dom } {
             _ => {}
         }
         if remove {
-            Dom.forget(job.token)
-            let group = job.group
+            Dom.forget(token)
             let _ = u.jobs.try_remove(i)
             if !all { action_done(mut u, group) }
         } else { i += 1 }
@@ -314,9 +314,10 @@ pub fn EngineUnit.action_wake(mut u: EngineUnit, mut id: u32, mut dice: Dice, mo
     match move job.wake {
         .OwnLeave(node) => { u.leave(node) }
         .Play { animation, remove, ghost, .. } => {
-            if remove != 0 && !Dom.current(animation).is_nan() { u.leave(remove, true) }
-            if ghost != 0 { Dom.remove(ghost) }
+            let removes = remove != 0 && !Dom.current(animation).is_nan()
             Dom.release(animation)
+            if removes { u.leave(remove, true) }
+            if ghost != 0 { Dom.remove(ghost) }
         }
         .Text(node, s) => { action_text(mut u, node, s) }
         .Beats(steps, a) => {
