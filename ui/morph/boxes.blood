@@ -73,7 +73,7 @@ pub fn BoxNode.sync(mut b: BoxNode, plugins: [Plugin], s: Segment) needs { Dom }
         if b.mover == b.node {
             box_attr(b.node, "ui-morph-slot")
             box_text(b.node, "")
-            b.mover = Dom.make(0)
+            b.mover = Dom.make()
             Dom.insert(b.node, b.mover, 0)
             b.ink = ""
         }
@@ -90,10 +90,7 @@ pub fn BoxNode.sync(mut b: BoxNode, plugins: [Plugin], s: Segment) needs { Dom }
 }
 
 pub fn BoxNode.make(plugins: [Plugin], s: Segment) -> BoxNode needs { Dom } {
-    let node = Dom.make(if s.string == "\n" { 1 } else { 0 })
-    box_attr(node, "ui-morph-item")
-    box_attr(node, "ui-morph-id", s.id)
-    box_attr(node, "aria-hidden", "true")
+    let node = Dom.make_item(s.string == "\n", s.id)
     let b = BoxNode { node, mover: node, segment: Segment { id: "", string: "" } }
     b.sync(plugins, s)
     b.segment = s.clone()
@@ -140,14 +137,7 @@ pub fn box_reconcile(root: u32, mut boxes: Vec<BoxNode>, plugins: [Plugin], segm
     }
 }
 
-pub fn box_rest(text: str) -> u32 needs { Dom } {
-    let node = Dom.make(2)
-    box_attr(node, "ui-morph-text")
-    box_attr(node, "aria-hidden", "true")
-    if text == "" { Dom.lines(node, "​") }
-    else { Dom.lines(node, text) }
-    node
-}
+pub fn box_rest(text: str, measure: bool = false) -> u32 needs { Dom } { Dom.make_rest(text, measure) }
 
 /// Restore the value's spaces by UTF-16 position; no-break spaces in the boxes inhibit kerning.
 pub fn box_spaced(drawn: str, value: str) -> str {

@@ -98,7 +98,6 @@ function makeText() {
 }
 
 function setLines(text, value) {
-  while (text.lastChild !== text.firstChild) text.lastChild.remove();
   (value || "\u200b").split("\n").forEach((line, i) => {
     if (i) text.append(document.createElement("br"));
     text.append(document.createTextNode(line));
@@ -465,7 +464,20 @@ function browserDom(memory, wake) {
   }
   const get = nodes.get;
   const imports = {
-    dom_make: kind => nodes.add(kind === 2 ? makeText() : document.createElement(kind === 1 ? "br" : "span")),
+    dom_make: () => nodes.add(document.createElement("span")),
+    dom_make_item(newline, ptr, len) {
+      const node = document.createElement(newline ? "br" : "span");
+      node.setAttribute(prefix + "item", "");
+      node.setAttribute(prefix + "id", read(ptr, len));
+      node.setAttribute("aria-hidden", "true");
+      return nodes.add(node);
+    },
+    dom_make_rest(ptr, len, measure) {
+      const node = makeText();
+      setLines(node, read(ptr, len));
+      if (measure) node.style.cssText = "position:absolute;left:0;top:0;visibility:hidden";
+      return nodes.add(node);
+    },
     dom_insert: (parent, node, before) => get(parent).insertBefore(get(node), get(before) ?? null),
     dom_remove(id) {
       const node = get(id);
@@ -486,7 +498,6 @@ function browserDom(memory, wake) {
       return nodes.add(copy);
     },
     dom_text: (node, ptr, len) => { get(node).textContent = read(ptr, len); },
-    dom_lines: (node, ptr, len) => setLines(get(node), read(ptr, len)),
     dom_attr: (node, np, nl, vp, vl) => get(node).setAttribute(read(np, nl), read(vp, vl)),
     dom_no_attr: (node, ptr, len) => get(node).removeAttribute(read(ptr, len)),
     dom_has_attr: (node, ptr, len) => get(node).hasAttribute(read(ptr, len)),

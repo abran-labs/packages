@@ -383,11 +383,7 @@ priv fn render_phase(mut u: EngineUnit, plugins: [Plugin], mut ids: Ids, mut id:
             }
             render_write_letters(mut u, plugins, w.letters)
             u.sync_text(w.value)
-            w.twin = box_rest(w.drawn)
-            box_style(w.twin, "position", "absolute")
-            box_style(w.twin, "left", "0")
-            box_style(w.twin, "top", "0")
-            box_style(w.twin, "visibility", "hidden")
+            w.twin = box_rest(w.drawn, true)
             Dom.insert(root, w.twin, 0)
         }
         4 => { render_before(mut u, plugins, mut w) }

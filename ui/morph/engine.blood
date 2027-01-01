@@ -265,7 +265,7 @@ pub fn EngineUnit.accessible(mut u: EngineUnit) needs { Dom } {
     if u.sr == 0 {
         // Discard SSR or disabled-mode text before making the accessible stand-in.
         if u.rest == 0 && u.boxes.is_empty() { box_text(u.root, "") }
-        u.sr = Dom.make(0)
+        u.sr = Dom.make()
         box_attr(u.sr, "ui-morph-sr")
         let before = if u.rest != 0 { u.rest } else if u.boxes.len() != 0 { u.boxes[0].node } else { 0 }
         Dom.insert(u.root, u.sr, before)
