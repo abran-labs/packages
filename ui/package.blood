@@ -6,6 +6,5 @@ Package {
     caps: []
     deps: [
         Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "7fa7b4e35525c610d31d289cbc2b05f0baa4982f", path: "pkg/web" } }
-        Dep { name: "motion", source: .Blood }
     ]
 }
