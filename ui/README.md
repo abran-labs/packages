@@ -54,14 +54,21 @@ Give every page the same header, stylesheets and scripts, so links switch pages 
 
 ## Text that morphs
 
-Letters that stay slide to their new place, the others fade, and the digits of a number roll. Keep an `abran.ui.Morph` in the state of your island:
+Keep an ordinary `str` in island state. Letters slide and fade and digits roll when it changes:
 
 ```blood
-s.label.set("Saved")                          // when it changes
-abran.ui.text_morph(mut v, "label", s.label)  // where it is drawn, with a name of its own
+s.label = "Saved"
+abran.ui.text_morph(mut v, s.label)
 ```
 
-It needs `true` as the last argument of `web.host.dispatch_all_prod` in `bw_call`, or nothing moves.
+To change the effect, pass `plugins: .Some([abran.ui.MorphPlugin.odometer()])` or another
+[`MorphPlugin`](src/morph.blood). Use `MorphOptions` for duration, easing, springs and reduced motion.
+Pass already formatted text for numbers. `abran.ui.MorphPlugin.rows(":")` keys each line by the part before the colon; by default it uses the whole line.
+`MorphMask.from` accepts a side or `.Auto`, not a callback.
+
+Outside an island, set the `<ui-morph>` element's `textContent`. Listen for bubbling
+`ui-morph-start`, `ui-morph-complete` and `ui-morph-cancel` events. No extra setup with `assets.head()`:
+the text works without scripts, and the morph code loads only when a morph appears.
 
 ## Logo and name
 
