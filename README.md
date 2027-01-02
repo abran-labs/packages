@@ -5,7 +5,7 @@
 Paste this prompt into your coding agent:
 
 ```text
-Set up Abran's packages from https://github.com/abran-labs/packages and read its skill.
+Set up AbranLabs's packages from https://github.com/abran-labs/packages and read its skill.
 ```
 
 ## All packages
