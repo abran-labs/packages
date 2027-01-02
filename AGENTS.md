@@ -1,14 +1,14 @@
 # Packages
 
-One repo for the small packages Abran reuses across projects. Each package is a folder at the root. The packages don't depend on each other. Read a package's own `AGENTS.md`, if it has one, before changing it.
+One repo for the small packages AbranLabs reuses across projects. Each package is a folder at the root. The packages don't depend on each other. Read a package's own `AGENTS.md`, if it has one, before changing it.
 
-Any folder here that Git ignores is a separate repo on Abran's PC: never add or mention it.
+Any folder here that Git ignores is a separate repo on AbranLabs's PC: never add or mention it.
 
 ## Blood
 
 Packages here are written in Blood and installed straight from this repo with `blood pkg`. There is no registry, and nothing goes to npm.
 
-Abran's older sites have their own copies of the `ui` look and don't use the package. Each one moves over when it is rewritten in Blood.
+AbranLabs's older sites have their own copies of the `ui` look and don't use the package. Each one moves over when it is rewritten in Blood.
 
 ## Add a package
 

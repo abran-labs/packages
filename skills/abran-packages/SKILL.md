@@ -1,13 +1,13 @@
 ---
 name: abran-packages
 description: >
-  Abran's own Blood packages, from the abran-labs/packages repo. Use when
+  AbranLabs's own Blood packages, from the abran-labs/packages repo. Use when
   building or styling a website in Blood (abran.ui has the AbranLabs look and
   themes), or when installing, updating, changing, adding or releasing one of
   his packages. Skip Blood's official packages.
 ---
 
-# Abran's packages
+# AbranLabs's packages
 
 Each package is a folder in `https://github.com/abran-labs/packages`: folder `ui` is `abran.ui`.
 
@@ -21,4 +21,4 @@ Read the `README.md` in that folder before writing code: it matches the installe
 
 To update, run `blood pkg add` again with a newer tag. `blood pkg update` stays on the old one.
 
-If a package lacks something or looks wrong, change the package, not your project. To change, add or release one, work in a checkout of the repo and follow its `AGENTS.md`. On Abran's PC, `readlink -f` on this skill's folder leads to it.
+If a package lacks something or looks wrong, change the package, not your project. To change, add or release one, work in a checkout of the repo and follow its `AGENTS.md`. On AbranLabs's PC, `readlink -f` on this skill's folder leads to it.
